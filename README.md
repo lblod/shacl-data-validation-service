@@ -134,18 +134,19 @@ For more information on defining SHACL node shapes see the [SHACL](https://www.w
 
 ### Environment variables.
 
-|Name                |Description                                                                                                                        |Default value                                     |
-|--------------------|-----------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------|
-|REPORT_GRAPH        |The graph to which validation reports are written.                                                                                 |http://mu.semte.ch/graphs/shacl-validation-reports|
-|ENABLE_TEST_API     |Whether to enable the endpoints under `/test`, these should only be used for testing and debugging during development              |false                                             |
-|LOGLEVEL            |Level of logging to the console: "silent" or "info"                                                                                |silent                                            |
-|MAX_REPORTS         |The number of reports to keep.  The oldest reports are removed.                                                                    |100                                               |
-|MAX_SHAPE_DEPTH     |How many levels deep shapes can be nested.  The service doesn't start when a shape is nested deeper.                               |10                                                |
-|QUEUE_POLL_INTERVAL |The number of milliseconds to wait before rechecking the queue.                                                                    |100                                               |
-|REPORT_DEBUG_RESULTS|Whether reports also hold a result for each passed validation, with severity `shn:Debug`.  Resources that conform get a report too.|false                                             |
-|REPORT_FORMAT       |The format of the report files: "n-triples" or "json-ld"                                                                           |n-triples                                         |
-|LOGLEVEL            |Level of logging to the console: "silent" or "info"                                                                                |silent                                            |
-|QUEUE_POLL_INTERVAL |The number of milliseconds to wait before rechecking the queue.                                                                    |100                                               |
+|Name                |Description                                                                                                                        |Default value                                      |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------|
+|REPORT_GRAPH        |The graph to which validation reports are written.                                                                                 |http://mu.semte.ch/graphs/shacl-validation-reports |
+|REPORT_RESOURCE_BASE|The base URI used for resources in the validation reports.                                                                         |http://data.lblod.info/id/shacl-validation-reports/|
+|ENABLE_TEST_API     |Whether to enable the endpoints under `/test`, these should only be used for testing and debugging during development              |false                                              |
+|LOGLEVEL            |Level of logging to the console: "silent" or "info"                                                                                |silent                                             |
+|MAX_REPORTS         |The number of reports to keep.  The oldest reports are removed.                                                                    |100                                                |
+|MAX_SHAPE_DEPTH     |How many levels deep shapes can be nested.  The service doesn't start when a shape is nested deeper.                               |10                                                 |
+|QUEUE_POLL_INTERVAL |The number of milliseconds to wait before rechecking the queue.                                                                    |100                                                |
+|REPORT_DEBUG_RESULTS|Whether reports also hold a result for each passed validation, with severity `shn:Debug`.  Resources that conform get a report too.|false                                              |
+|REPORT_FORMAT       |The format of the report files: "n-triples" or "json-ld"                                                                           |n-triples                                          |
+|LOGLEVEL            |Level of logging to the console: "silent" or "info"                                                                                |silent                                             |
+|QUEUE_POLL_INTERVAL |The number of milliseconds to wait before rechecking the queue.                                                                    |100                                                |
 
 ## Methodology
 A resource is handled in two phases: first, the rules are selected that target the resource (using a combination of a generated SELECT query and validation), and second, the resource gets validated with the validation shapes that are linked with the selected rules. Both phases retrieve the data of the resource with the same generated CONSTRUCT queries and validate it with the same validator.

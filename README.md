@@ -147,6 +147,8 @@ For more information on defining SHACL node shapes see the [SHACL](https://www.w
 |REPORT_FORMAT       |The format of the report files: "n-triples" or "json-ld"                                                                           |n-triples                                          |
 |LOGLEVEL            |Level of logging to the console: "silent" or "info"                                                                                |silent                                             |
 |QUEUE_POLL_INTERVAL |The number of milliseconds to wait before rechecking the queue.                                                                    |100                                                |
+|BATCH_SIZE          |The maximum number of triples written into the store in a single `INSERT` query                                                    |100                                                |
+|SLEEP_TIME          |The time (in milliseconds) to wait between insert queries                                                                          |1000                                               |
 
 ## Methodology
 A resource is handled in two phases: first, the rules are selected that target the resource (using a combination of a generated SELECT query and validation), and second, the resource gets validated with the validation shapes that are linked with the selected rules. Both phases retrieve the data of the resource with the same generated CONSTRUCT queries and validate it with the same validator.

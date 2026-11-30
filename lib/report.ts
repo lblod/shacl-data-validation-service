@@ -81,11 +81,7 @@ function processReportDataset(report, validatedResource) {
   const dataset = report.dataset.clone();
 
   // Replace validation report blank node with proper URI + UUID
-  const validationReports = dataset.filter(
-    (quad) =>
-      quad.predicate.equals(PREDICATES.TYPE) &&
-      quad.object.equals(TYPES.REPORT),
-  );
+  const validationReports = dataset.match(null, PREDICATES.TYPE, TYPES.REPORT);
 
   for (const validationReport of validationReports) {
     const reportNode = replaceBlankNode(

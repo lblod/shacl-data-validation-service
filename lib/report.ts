@@ -46,17 +46,15 @@ const TYPES = {
 };
 
 function replaceTerm(oldTerm, newTerm, dataset) {
-  dataset.forEach((quad) => {
-    // NOTE (24/11/2026): We ignore quads where subject and object are oldTerm
-    // as this does not occur in validation reports.
-    if (quad.subject.equals(oldTerm)) {
-      dataset.delete(quad);
-      dataset.add(rdf.quad(newTerm, quad.predicate, quad.object));
-    }
-    if (quad.object.equals(oldTerm)) {
-      dataset.delete(quad);
-      dataset.add(rdf.quad(quad.subject, quad.predicate, newTerm));
-    }
+  // NOTE (24/11/2026): We ignore quads where subject and object are oldTerm
+  // as this does not occur in validation reports.
+  dataset.match(oldTerm).forEach((quad) => {
+    dataset.delete(quad);
+    dataset.add(rdf.quad(newTerm, quad.predicate, quad.object));
+  });
+  dataset.match(null, null, oldTerm).forEach((quad) => {
+    dataset.delete(quad);
+    dataset.add(rdf.quad(quad.subject, quad.predicate, newTerm));
   });
 }
 

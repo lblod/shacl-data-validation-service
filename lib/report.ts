@@ -123,12 +123,15 @@ function processReportDataset(report, validatedResource) {
     );
 
     // Add source shapes linked by the report's results
+    const sourceShapes = rdf.termSet();
     dataset
-      .filter((quad) => quad.predicate.equals(PREDICATES.SOURCE_SHAPE))
-      .forEach((sourceShape) => {
-        const shapes = shapeResources([sourceShape.object]);
-        dataset.addAll(shapes);
-      });
+      .match(null, PREDICATES.SOURCE_SHAPE)
+      .forEach((quad) => sourceShapes.add(quad.object));
+
+    sourceShapes.forEach((sourceShape) => {
+      const shapes = shapeResources([sourceShape]);
+      dataset.addAll(shapes);
+    });
 
     // NOTE (25/11/2026):
     // - At this point the only blank nodes in dataset should be (indirectly

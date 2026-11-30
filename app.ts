@@ -80,7 +80,7 @@ async function handleResource(namedNode: NamedNodeExt) {
         // NOTE (24/11/2026): While processing the report for insertion, its
         // dataset may be modified.  Therefore, the report should be written to
         // a file before inserting it in the triplestore.
-        await insertReport(report);
+        await insertReport(report, namedNode);
 
         if (report.conforms) {
           if (env.LOGLEVEL === "info") {

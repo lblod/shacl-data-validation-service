@@ -35,6 +35,7 @@ const PREDICATES = {
   CREATED: rdf.namedNode("http://purl.org/dc/terms/created"),
   RESULT: rdf.namedNode("http://www.w3.org/ns/shacl#result"),
   SOURCE_SHAPE: rdf.namedNode("http://www.w3.org/ns/shacl#sourceShape"),
+  SUBJECT: rdf.namedNode("http://purl.org/dc/terms/subject"),
   TYPE: rdf.namedNode("http://www.w3.org/1999/02/22-rdf-syntax-ns#type"),
   UUID: rdf.namedNode("http://mu.semte.ch/vocabularies/core/uuid"),
 };
@@ -76,7 +77,7 @@ function replaceBlankNode(blankNode, baseUri, dataset) {
   return node;
 }
 
-function processReportDataset(report) {
+function processReportDataset(report, validatedResource) {
   // NOTE (25/11/2026): This processing modifies the report's dataset so we make
   // a clone first.
   const dataset = report.dataset.clone();
@@ -94,6 +95,10 @@ function processReportDataset(report) {
       RESOURCE_BASE + "report/",
       dataset,
     );
+
+    // Link report to the validated resource so we can keep track of which
+    // resources have been validated.
+    dataset.add(rdf.quad(reportNode, PREDICATES.SUBJECT, validatedResource));
 
     // Add report creation date triple
     const now = new Date().toISOString();
@@ -149,8 +154,8 @@ function processReportDataset(report) {
   return dataset;
 }
 
-export async function insertReport(report) {
-  const dataset = processReportDataset(report);
+export async function insertReport(report, validatedResource) {
+  const dataset = processReportDataset(report, validatedResource);
 
   await insertDataset(dataset, REPORT_GRAPH);
 }

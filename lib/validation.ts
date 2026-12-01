@@ -3,8 +3,8 @@ import * as env from "../env";
 import { validateFocusNode } from "./engine";
 import { rulesForResource, validationShapesOfRules } from "./rules";
 import {
+  getValidationShape,
   getValidationShapeData,
-  shapeWithReferencedShapes,
 } from "./validation-shapes";
 
 // Validates a resource on its data against a validation shape, with the shapes
@@ -13,7 +13,7 @@ import {
 export async function validateShape(data, shape, uri: string) {
   return validateFocusNode(
     data,
-    shapeWithReferencedShapes(shape),
+    getValidationShape(shape),
     shape,
     rdf.namedNode(uri),
     { debug: env.REPORT_DEBUG_RESULTS },

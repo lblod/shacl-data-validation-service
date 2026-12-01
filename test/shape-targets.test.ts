@@ -13,8 +13,8 @@ import {
 import { generateFocusNodeQuery } from "../lib/sparql-generation";
 import { validateResource, validateShape } from "../lib/validation";
 import {
+  getValidationShape,
   initValidationShapes,
-  shapeWithReferencedShapes,
 } from "../lib/validation-shapes";
 import { readFile } from "../util/config";
 import { insertContentInDataset } from "../util/rdf-ext-helpers";
@@ -170,8 +170,7 @@ describe("validation shapes for a resource", () => {
     for (const name of ["document", "report"]) {
       const [shape] = await shapesFor(name);
       expect(
-        shapeWithReferencedShapes(shape).match(rdf.namedNode(ex("hasTitle")))
-          .size,
+        getValidationShape(shape).match(rdf.namedNode(ex("hasTitle"))).size,
       ).toBeGreaterThan(0);
     }
   });

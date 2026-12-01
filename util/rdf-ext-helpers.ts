@@ -1,6 +1,10 @@
 import * as datasetIo from "@rdfjs/io/dataset.js";
+import type { DatasetCore } from "@rdfjs/types";
 import rdf from "rdf-ext";
-import { BindingType, PREFIXES } from "../constants";
+import { BindingType, PREFIXES, TermType } from "../constants";
+
+const SHAPE_REFERENCES = ["node", "property", "qualifiedValueShape", "not"];
+const SHAPE_LIST_REFERENCES = ["and", "or", "xone"];
 
 export async function insertContentInDataset(content, dataset) {
   // TODO: make text/turtle configurable?
@@ -40,6 +44,66 @@ export function getListItems(dataset, list) {
     [node] = getObjects(dataset, node, PREFIXES.rdf + "rest");
   }
   return items;
+}
+
+// The shapes the shapes refer to, e.g. with sh:node, each with the shape that
+// refers to it
+export function listShapeReferences(shapes: DatasetCore) {
+  const references = [];
+  for (const name of SHAPE_REFERENCES) {
+    const quads = shapes.match(null, rdf.namedNode(PREFIXES.sh + name));
+    for (const quad of quads) {
+      references.push({ from: quad.subject, shape: quad.object });
+    }
+  }
+  for (const name of SHAPE_LIST_REFERENCES) {
+    const quads = shapes.match(null, rdf.namedNode(PREFIXES.sh + name));
+    for (const quad of quads) {
+      const members = getListItems(shapes, quad.object);
+      for (const shape of members) {
+        references.push({ from: quad.subject, shape });
+      }
+    }
+  }
+
+  return references;
+}
+
+// The validator treats a reference to a shape that isn't loaded as a shape
+// without constraints, so its checks would silently never run. The description
+// names the shapes in the error, e.g. "Rules".
+export function checkReferencedShapes(shapes, description: string) {
+  const references = listShapeReferences(shapes);
+  const missing = references.filter(({ shape }) => !shapes.match(shape).size);
+  if (missing.length) {
+    const details = missing
+      .map(({ from, shape }) => `${shape.value} (from ${from.value})`)
+      .join(", ");
+    throw new Error(`${description} refer to missing shapes: ${details}`);
+  }
+}
+
+// A shape with the blank nodes and the named shapes it refers to, e.g. its
+// sh:property shapes, which node shapes can share
+export function shapeWithReferencedShapes(
+  shape,
+  shapes: ReturnType<typeof rdf.dataset>,
+) {
+  const result = rdf.dataset();
+  const visited = rdf.termSet();
+  const toVisit = [shape];
+  while (toVisit.length) {
+    const term = toVisit.pop();
+    if (visited.has(term)) continue;
+    visited.add(term);
+    for (const quad of shapes.match(term)) {
+      result.add(quad);
+      if (quad.object.termType !== TermType.Literal) {
+        toVisit.push(quad.object);
+      }
+    }
+  }
+  return result;
 }
 
 // TODO: This should probably be(come) part of some factory to convert SPARQL

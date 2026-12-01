@@ -7,19 +7,20 @@ import {
   VALIDATION_SHAPE_PREDICATE,
 } from "../constants";
 import { listFiles, readFile } from "../util/config";
-import { getObjects, insertContentInDataset } from "../util/rdf-ext-helpers";
+import {
+  checkReferencedShapes,
+  getObjects,
+  insertContentInDataset,
+  listShapeReferences,
+  shapeWithReferencedShapes,
+} from "../util/rdf-ext-helpers";
 import { validateFocusNode } from "./engine";
 import { getShapeData } from "./resource-retrieval";
 import {
   type FocusNodeQueryOptions,
   generateFocusNodeQuery,
 } from "./sparql-generation";
-import {
-  checkReferencedShapes,
-  hasValidationShape,
-  listShapeReferences,
-  shapeWithReferencedShapes,
-} from "./validation-shapes";
+import { hasValidationShape } from "./validation-shapes";
 
 const RULES_FOLDER = "config/rules/";
 

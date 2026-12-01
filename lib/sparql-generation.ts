@@ -905,8 +905,8 @@ function renderDistinctBranches(branches: Branch[]) {
 
 // The UNION of the patterns of the rendered branches
 function renderUnion(rendered: { patterns: string[] }[], graph?: string) {
+  const indentation = graph ? "      " : "    ";
   const unions = rendered.map(({ patterns }) => {
-    const indentation = graph ? "      " : "    ";
     const body = patterns
       .map(
         (pattern) => indentation + pattern.replace(/\n/g, `\n${indentation}`),

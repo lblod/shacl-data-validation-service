@@ -88,7 +88,7 @@ export function checkRules(rules: DatasetCore) {
   }
 }
 
-export function listRules() {
+function listRules() {
   const rules = rdf.termSet();
   const links = RULES.match(null, rdf.namedNode(VALIDATION_SHAPE_PREDICATE));
   for (const { subject } of links) rules.add(subject);

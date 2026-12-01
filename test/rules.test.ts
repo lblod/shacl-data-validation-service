@@ -37,7 +37,7 @@ beforeAll(async () => {
   await loadFixture("data.ttl", store.data);
 });
 
-describe("rules for a resource", () => {
+describe("rulesForResource", () => {
   test.each([
     {
       resource: "activeOrg",
@@ -59,14 +59,18 @@ describe("rules for a resource", () => {
     // ex:thing conforms to ex:SingleStatusRule, which targets organizations
     expect((await rulesForResource(ex("thing"))).size).toBe(0);
   });
+});
 
+describe("validationShapesOfRules", () => {
   test("links to each validation shape once", async () => {
     const rules = await rulesForResource(ex("activeOrg"));
     expect(values(validationShapesOfRules(rules))).toEqual(
       ["AltLabelShape", "LocalShape", "StatusShape"].map(ex),
     );
   });
+});
 
+describe("validateResource", () => {
   test("validates a resource against the shapes of its rules", async () => {
     // ex:StatusShape conforms although its target doesn't select ex:pendingOrg
     const { results, errors } = await validateResource(ex("pendingOrg"));

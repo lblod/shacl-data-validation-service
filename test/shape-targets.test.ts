@@ -140,20 +140,26 @@ describe("generateFocusNodeQuery", () => {
   });
 });
 
-describe("validation shapes for a resource", () => {
-  const resource = (name: string) => data.match(rdf.namedNode(ex(name)));
+const resource = (name: string) => data.match(rdf.namedNode(ex(name)));
 
-  // The validation shapes the rules that apply to a resource link to, with a
-  // store holding its data
-  async function shapesFor(name: string) {
-    store.data = resource(name);
-    return validationShapesOfRules(await rulesForResource(ex(name)));
-  }
+// The validation shapes the rules that apply to a resource link to, with a
+// store holding its data
+async function shapesFor(name: string) {
+  store.data = resource(name);
+  return validationShapesOfRules(await rulesForResource(ex(name)));
+}
 
-  async function shapeUrisFor(name: string) {
-    return [...(await shapesFor(name))].map((shape) => shape.value).sort();
-  }
+async function shapeUrisFor(name: string) {
+  return [...(await shapesFor(name))].map((shape) => shape.value).sort();
+}
 
+// The report of a resource against the shape a rule selects for it
+async function reportOf(name: string) {
+  const [shape] = await shapesFor(name);
+  return validateShape(resource(name), shape, ex(name));
+}
+
+describe("validationShapesOfRules", () => {
   test("selects a shape through a rule's sh:targetClass", async () => {
     expect(await shapeUrisFor("document")).toEqual([ex("DocumentShape")]);
   });
@@ -174,13 +180,9 @@ describe("validation shapes for a resource", () => {
       ).toBeGreaterThan(0);
     }
   });
+});
 
-  // The report of a resource against the shape a rule selects for it
-  async function reportOf(name: string) {
-    const [shape] = await shapesFor(name);
-    return validateShape(resource(name), shape, ex(name));
-  }
-
+describe("validateShape", () => {
   test("validates against the shared property shape", async () => {
     expect((await reportOf("document")).conforms).toBe(true);
     expect(await shapeUrisFor("report")).toEqual([ex("ReportShape")]);
@@ -194,7 +196,9 @@ describe("validation shapes for a resource", () => {
     ]);
     expect((await reportOf("sessionWithoutDocument")).conforms).toBe(false);
   });
+});
 
+describe("validateResource", () => {
   test("gives a report per shape the rules link to", async () => {
     store.data = resource("audited");
     const { results, errors } = await validateResource(ex("audited"));
@@ -214,7 +218,9 @@ describe("validation shapes for a resource", () => {
       errors: [],
     });
   });
+});
 
+describe("resourceExists", () => {
   test("finds no resource that doesn't exist", async () => {
     store.data = rdf.dataset();
     expect(await resourceExists(ex("unknown"))).toBe(false);

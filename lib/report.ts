@@ -34,6 +34,7 @@ const EXTENSIONS = { "n-triples": "nt", "json-ld": "jsonld" };
 const PREDICATES = {
   CREATED: rdf.namedNode("http://purl.org/dc/terms/created"),
   RESULT: rdf.namedNode("http://www.w3.org/ns/shacl#result"),
+  RESULT_PATH: rdf.namedNode("http://www.w3.org/ns/shacl#resultPath"),
   SOURCE_SHAPE: rdf.namedNode("http://www.w3.org/ns/shacl#sourceShape"),
   SUBJECT: rdf.namedNode("http://purl.org/dc/terms/subject"),
   TYPE: rdf.namedNode("http://www.w3.org/1999/02/22-rdf-syntax-ns#type"),
@@ -73,6 +74,70 @@ function replaceBlankNode(blankNode, baseUri, dataset) {
   dataset.add(rdf.quad(node, PREDICATES.UUID, rdf.literal(nodeUuid)));
 
   return node;
+}
+
+/**
+ * Process the shape resources starting form the given terms.  For each starting
+ * term, first retrieve its shape resources as well as any linked shape
+ * resource.  Second, replace all blank nodes with full URIs.
+ * @param startingTerms - A list of terms to process.
+ * @param baseUri - The base for the URI assigned to blank nodes.
+ * @param dataset - The target dataset to which to add the processed shape
+ *   resources.
+ * @param inplace - If truthy, the shape resources should be retrieved from the
+ *   target dataset itself.
+ */
+function processShapeResources(
+  startingTerms,
+  baseUri,
+  dataset,
+  inplace?: boolean,
+) {
+  // Gather all (referenced) shape resources
+  const shapes = rdf.dataset();
+  startingTerms.forEach((term) => {
+    const resources = shapeResources([term], inplace && dataset);
+    shapes.addAll(resources);
+  });
+
+  const workingDataset = inplace ? dataset : shapes;
+
+  // Gather all blank nodes in the shape resources
+  const blankNodes = rdf.termSet();
+  shapes
+    .filter((quad) => quad.subject.termType === "BlankNode")
+    .forEach((quad) => blankNodes.add(quad.subject));
+
+  const replacements = new Map();
+  // Replace blank nodes with named nodes
+  blankNodes.forEach((bnode) => {
+    const namedNode = replaceBlankNode(bnode, baseUri, workingDataset);
+    // NOTE (01/12/2026): If inplace is truthy the above call already replaces
+    // all occurrences of bnode in the target dataset.  There is no need to keep
+    // track of them.
+    if (!inplace) {
+      replacements.set(bnode.value, namedNode);
+    }
+  });
+
+  if (!inplace) {
+    // Add all shape resources to the target dataset
+    dataset.addAll(shapes);
+
+    // Update any links to replaced blank nodes in the target dataset
+    if (replacements.size > 0) {
+      dataset
+        .filter(
+          (quad) =>
+            quad.object.termType === "BlankNode" &&
+            replacements.get(quad.object.value),
+        )
+        .forEach((quad) => {
+          const replacement = replacements.get(quad.object.value);
+          replaceTerm(quad.object, replacement, dataset);
+        });
+    }
+  }
 }
 
 function processReportDataset(report, validatedResource) {
@@ -118,34 +183,30 @@ function processReportDataset(report, validatedResource) {
       replaceBlankNode(result.object, RESOURCE_BASE + "result/", dataset),
     );
 
-    // Add source shapes linked by the report's results
-    const sourceShapes = rdf.termSet();
+    // Process the shapes linked in the result paths
+    const resultPaths = rdf.termSet();
+    dataset
+      .match(null, PREDICATES.RESULT_PATH)
+      .forEach((quad) => resultPaths.add(quad.object));
+
+    processShapeResources(
+      resultPaths,
+      RESOURCE_BASE + "result-path/",
+      dataset,
+      true,
+    );
+
+    // Process source shapes linked by the report's results
+    const sourceShapeNodes = rdf.termSet();
     dataset
       .match(null, PREDICATES.SOURCE_SHAPE)
-      .forEach((quad) => sourceShapes.add(quad.object));
+      .forEach((quad) => sourceShapeNodes.add(quad.object));
 
-    sourceShapes.forEach((sourceShape) => {
-      const shapes = shapeResources([sourceShape]);
-      dataset.addAll(shapes);
-    });
-
-    // NOTE (25/11/2026):
-    // - At this point the only blank nodes in dataset should be (indirectly
-    //   linked) source shapes.  Therefore, we do not filter more specifically
-    //   for source shape blank nodes.  This way all other shapes linked by the
-    //   source shapes are also covered, as well as the `sh:sourceShape` quads
-    //   referencing a result's source shape.
-    // - Source shapes that are identified by blank nodes will be assigned a URI
-    //   per report referencing them.  So the same source shape will be
-    //   inserted multiple times for different reports under different URIs.
-    const blankNodes = rdf.termSet();
-    dataset
-      .filter((quad) => quad.subject.termType === "BlankNode")
-      .forEach((quad) => blankNodes.add(quad.subject));
-
-    blankNodes.forEach((bnode) => {
-      replaceBlankNode(bnode, RESOURCE_BASE + "source-shape/", dataset);
-    });
+    processShapeResources(
+      sourceShapeNodes,
+      RESOURCE_BASE + "source-shape/",
+      dataset,
+    );
   }
 
   return dataset;

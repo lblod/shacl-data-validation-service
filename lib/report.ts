@@ -213,6 +213,23 @@ function processReportDataset(report, validatedResource) {
     );
   }
 
+  // Replace any remaining blank nodes used as subjects
+  const blankNodes = rdf.termSet();
+  dataset
+    .filter((quad) => quad.subject.termType === "BlankNode")
+    .forEach((quad) => blankNodes.add(quad.subject));
+  blankNodes.forEach((bnode) =>
+    replaceBlankNode(bnode, RESOURCE_BASE + "bnode/", dataset),
+  );
+
+  // Finally replace any lingering blank node objects.  For example, the object
+  // of a sh:value can be a blank node.
+  dataset
+    .filter((quad) => quad.object.termType === "BlankNode")
+    .forEach((quad) =>
+      replaceBlankNode(quad.object, RESOURCE_BASE + "bnode/", dataset),
+    );
+
   return dataset;
 }
 

@@ -4,12 +4,7 @@ import { Readable } from "node:stream";
 import rdf from "rdf-ext";
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { resourceExists } from "../lib/resource-retrieval";
-import {
-  initRules,
-  matchingFocusNodes,
-  rulesForResource,
-  validationShapesOfRules,
-} from "../lib/rules";
+import { initRules, matchingFocusNodes } from "../lib/rules";
 import { generateFocusNodeQuery } from "../lib/sparql-generation";
 import { validateResource, validateShape } from "../lib/validation";
 import {
@@ -141,41 +136,17 @@ describe("generateFocusNodeQuery", () => {
 
 const resource = (name: string) => data.match(rdf.namedNode(ex(name)));
 
-// The validation shapes the rules that apply to a resource link to, with a
-// store holding its data
-async function shapesFor(name: string) {
-  store.data = resource(name);
-  return validationShapesOfRules(await rulesForResource(ex(name)));
-}
+// The report of a resource against a validation shape
+const reportOf = (name: string, shape: string) =>
+  validateShape(resource(name), rdf.namedNode(ex(shape)), ex(name));
 
-async function shapeUrisFor(name: string) {
-  return [...(await shapesFor(name))].map((shape) => shape.value).sort();
-}
-
-// The report of a resource against the shape a rule selects for it
-async function reportOf(name: string) {
-  const [shape] = await shapesFor(name);
-  return validateShape(resource(name), shape, ex(name));
-}
-
-describe("validationShapesOfRules", () => {
-  test("selects a shape through a rule's sh:targetClass", async () => {
-    expect(await shapeUrisFor("document")).toEqual([ex("DocumentShape")]);
-  });
-
-  test("selects a shape through a rule's SPARQL-based target", async () => {
-    expect(await shapeUrisFor("session")).toEqual([ex("SessionShape")]);
-  });
-
-  test("selects nothing for a resource no rule applies to", async () => {
-    expect(await shapeUrisFor("other")).toEqual([]);
-  });
-
-  test("includes a property shape node shapes share", async () => {
-    for (const name of ["document", "report"]) {
-      const [shape] = await shapesFor(name);
+describe("getValidationShape", () => {
+  test("includes a property shape node shapes share", () => {
+    for (const shape of ["DocumentShape", "ReportShape"]) {
       expect(
-        getValidationShape(shape).match(rdf.namedNode(ex("hasTitle"))).size,
+        getValidationShape(rdf.namedNode(ex(shape))).match(
+          rdf.namedNode(ex("hasTitle")),
+        ).size,
       ).toBeGreaterThan(0);
     }
   });
@@ -183,17 +154,15 @@ describe("validationShapesOfRules", () => {
 
 describe("validateShape", () => {
   test("validates against the shared property shape", async () => {
-    expect((await reportOf("document")).conforms).toBe(true);
-    expect(await shapeUrisFor("report")).toEqual([ex("ReportShape")]);
-    expect((await reportOf("report")).conforms).toBe(false);
+    expect((await reportOf("document", "DocumentShape")).conforms).toBe(true);
+    expect((await reportOf("report", "ReportShape")).conforms).toBe(false);
   });
 
-  test("validates against a shape selected through a SPARQL-based target", async () => {
-    expect((await reportOf("session")).conforms).toBe(true);
-    expect(await shapeUrisFor("sessionWithoutDocument")).toEqual([
-      ex("SessionShape"),
-    ]);
-    expect((await reportOf("sessionWithoutDocument")).conforms).toBe(false);
+  test("validates against an inline property shape", async () => {
+    expect((await reportOf("session", "SessionShape")).conforms).toBe(true);
+    expect(
+      (await reportOf("sessionWithoutDocument", "SessionShape")).conforms,
+    ).toBe(false);
   });
 });
 

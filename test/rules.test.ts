@@ -62,10 +62,27 @@ describe("rulesForResource", () => {
 });
 
 describe("validationShapesOfRules", () => {
-  test("links to each validation shape once", async () => {
-    const rules = await rulesForResource(ex("activeOrg"));
-    expect(values(validationShapesOfRules(rules))).toEqual(
-      ["AltLabelShape", "LocalShape", "StatusShape"].map(ex),
+  test.each([
+    {
+      name: "the shape of a rule",
+      ruleNames: ["ActiveRule"],
+      expected: ["AltLabelShape"],
+    },
+    {
+      name: "the shapes of several rules",
+      ruleNames: ["ActiveRule", "LocalRule"],
+      expected: ["AltLabelShape", "LocalShape"],
+    },
+    {
+      name: "a shape several rules link to once",
+      ruleNames: ["ActiveRule", "OpenRule"],
+      expected: ["AltLabelShape"],
+    },
+    { name: "nothing without rules", ruleNames: [], expected: [] },
+  ])("gives $name", ({ ruleNames, expected }) => {
+    const ruleTerms = ruleNames.map((name) => rdf.namedNode(ex(name)));
+    expect(values(validationShapesOfRules(ruleTerms))).toEqual(
+      expected.map(ex),
     );
   });
 });

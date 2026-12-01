@@ -14,7 +14,7 @@ import { sparqlEscapeString, sparqlEscapeUri } from "mu";
 import rdf from "rdf-ext";
 import { PREFIXES, TermType } from "../constants";
 import { localName } from "../util/iri";
-import { getObjects } from "../util/rdf-ext-helpers";
+import { getListItems, getObjects } from "../util/rdf-ext-helpers";
 
 /*
  * Generates SPARQL queries from SHACL shapes:
@@ -407,18 +407,6 @@ class SparqlGenerator {
     );
   }
 
-  getListItems(list) {
-    const items = [];
-    let listNode = list;
-    while (listNode && listNode.value !== PREFIXES.rdf + "nil") {
-      const [first] = this.getObjects(listNode, PREFIXES.rdf + "first");
-      if (!first) throw new Error(`${listNode.value} is not an RDF list`);
-      items.push(first);
-      [listNode] = this.getObjects(listNode, PREFIXES.rdf + "rest");
-    }
-    return items;
-  }
-
   // The path of a sh:path
   parseShaclPath(shaclPath): Path {
     if (
@@ -430,7 +418,7 @@ class SparqlGenerator {
     if (this.getObjects(shaclPath, PREFIXES.rdf + "first").length) {
       return {
         type: PathType.Sequence,
-        paths: this.getListItems(shaclPath).map((item) =>
+        paths: getListItems(this.shapes, shaclPath).map((item) =>
           this.parseShaclPath(item),
         ),
       };
@@ -444,7 +432,7 @@ class SparqlGenerator {
     if (alternatives) {
       return {
         type: PathType.Alternative,
-        paths: this.getListItems(alternatives).map((item) =>
+        paths: getListItems(this.shapes, alternatives).map((item) =>
           this.parseShaclPath(item),
         ),
       };
@@ -662,7 +650,7 @@ class SparqlGenerator {
       ...this.getObjects(shape, PREFIXES.sh + "qualifiedValueShape"),
       ...LOGICAL_LIST_PREDICATES.flatMap((logical) =>
         this.getObjects(shape, PREFIXES.sh + logical).flatMap((list) =>
-          this.getListItems(list),
+          getListItems(this.shapes, list),
         ),
       ),
     ];

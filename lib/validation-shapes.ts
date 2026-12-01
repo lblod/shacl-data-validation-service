@@ -1,6 +1,6 @@
 import type { DatasetCore, Term } from "@rdfjs/types";
 import rdf from "rdf-ext";
-import { getObjects, insertContentInDataset } from "../util/rdf-ext-helpers";
+import { getListItems, insertContentInDataset } from "../util/rdf-ext-helpers";
 import { listFiles, readFile } from "../util/config";
 import { PREFIXES, TermType } from "../constants";
 import { getShapeData } from "./resource-retrieval";
@@ -40,23 +40,6 @@ export const hasValidationShape = (shape: Term) =>
 export const getValidationShapeData = (shape: Term, uri: string) =>
   getShapeData(shape, uri, VALIDATION_SHAPES);
 
-// The members of an RDF list in the shapes
-function getListMembers(shapes, list) {
-  const members = [];
-  const visited = rdf.termSet();
-  const toVisit = [list];
-  while (toVisit.length) {
-    const listNode = toVisit.pop();
-    if (visited.has(listNode)) continue;
-    visited.add(listNode);
-    const first = getObjects(shapes, listNode, PREFIXES.rdf + "first");
-    const rest = getObjects(shapes, listNode, PREFIXES.rdf + "rest");
-    members.push(...first);
-    toVisit.push(...rest);
-  }
-  return members;
-}
-
 // The shapes the shapes refer to, e.g. with sh:node, each with the shape that
 // refers to it
 export function listShapeReferences(shapes: DatasetCore) {
@@ -70,7 +53,7 @@ export function listShapeReferences(shapes: DatasetCore) {
   for (const name of SHAPE_LIST_REFERENCES) {
     const quads = shapes.match(null, rdf.namedNode(PREFIXES.sh + name));
     for (const quad of quads) {
-      const members = getListMembers(shapes, quad.object);
+      const members = getListItems(shapes, quad.object);
       for (const shape of members) {
         references.push({ from: quad.subject, shape });
       }

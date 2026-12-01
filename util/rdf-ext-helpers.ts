@@ -1,6 +1,6 @@
 import * as datasetIo from "@rdfjs/io/dataset.js";
 import rdf from "rdf-ext";
-import { BindingType } from "../constants";
+import { BindingType, PREFIXES } from "../constants";
 
 export async function insertContentInDataset(content, dataset) {
   // TODO: make text/turtle configurable?
@@ -21,6 +21,25 @@ export function getObjects(dataset, subject, predicate: string) {
   return [...dataset.match(subject, rdf.namedNode(predicate))].map(
     ({ object }) => object,
   );
+}
+
+// The items of an RDF list in the dataset, in order. Throws on a malformed
+// list: a node without rdf:first, or a cycle.
+export function getListItems(dataset, list) {
+  const items = [];
+  const visited = rdf.termSet();
+  let node = list;
+  while (node && node.value !== PREFIXES.rdf + "nil") {
+    if (visited.has(node)) {
+      throw new Error(`${list.value} is a cyclic RDF list`);
+    }
+    visited.add(node);
+    const [first] = getObjects(dataset, node, PREFIXES.rdf + "first");
+    if (!first) throw new Error(`${node.value} is not an RDF list`);
+    items.push(first);
+    [node] = getObjects(dataset, node, PREFIXES.rdf + "rest");
+  }
+  return items;
 }
 
 // TODO: This should probably be(come) part of some factory to convert SPARQL

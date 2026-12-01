@@ -22,8 +22,9 @@ vi.mock("@lblod/mu-auth-sudo", async () => ({
 
 const FIXTURES = "test/fixtures/shape-targets/";
 
-const loadFixture = async (name: string, dataset) =>
-  insertContentInDataset(await readFile(FIXTURES + name), dataset);
+async function loadFixture(name: string, dataset) {
+  return insertContentInDataset(await readFile(FIXTURES + name), dataset);
+}
 
 // The rules, for the queries generated from them
 let rules: DatasetCore;
@@ -134,11 +135,14 @@ describe("generateFocusNodeQuery", () => {
   });
 });
 
-const resource = (name: string) => data.match(rdf.namedNode(ex(name)));
+function resource(name: string) {
+  return data.match(rdf.namedNode(ex(name)));
+}
 
 // The report of a resource against a validation shape
-const reportOf = (name: string, shape: string) =>
-  validateShape(resource(name), rdf.namedNode(ex(shape)), ex(name));
+function reportOf(name: string, shape: string) {
+  return validateShape(resource(name), rdf.namedNode(ex(shape)), ex(name));
+}
 
 describe("getValidationShape", () => {
   test("includes a property shape node shapes share", () => {

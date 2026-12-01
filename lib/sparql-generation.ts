@@ -146,7 +146,9 @@ function validLanguage(value: string) {
   return value;
 }
 
-const iriToString = (value: string) => sparqlEscapeUri(validIri(value));
+function iriToString(value: string) {
+  return sparqlEscapeUri(validIri(value));
+}
 
 function literalToString(
   value: string,
@@ -195,16 +197,20 @@ function termToAst(term: Term) {
   );
 }
 
-const nodeToString = (node: QueryNode, name: (variable: string) => string) =>
-  "variable" in node ? `?${name(node.variable)}` : node.constant;
-const toTerm = (value: string | Term) =>
-  typeof value === "string" ? rdf.namedNode(value) : value;
+function nodeToString(node: QueryNode, name: (variable: string) => string) {
+  return "variable" in node ? `?${name(node.variable)}` : node.constant;
+}
+function toTerm(value: string | Term) {
+  return typeof value === "string" ? rdf.namedNode(value) : value;
+}
 
-const predicatePath = (value: string): Path => ({
-  type: PathType.Predicate,
-  iri: value,
-  inverse: false,
-});
+function predicatePath(value: string): Path {
+  return {
+    type: PathType.Predicate,
+    iri: value,
+    inverse: false,
+  };
+}
 // rdf:type/rdfs:subClassOf*, the path sh:targetClass and sh:class rely on
 const TYPE_PATH: Path = {
   type: PathType.Sequence,
@@ -271,11 +277,13 @@ function branchProduct(branches: Branch[], next: (branch: Branch) => Branch[]) {
   );
 }
 
-const emptyBranch = (end: QueryNode): Branch => ({
-  patterns: [],
-  templates: [],
-  end,
-});
+function emptyBranch(end: QueryNode): Branch {
+  return {
+    patterns: [],
+    templates: [],
+    end,
+  };
+}
 
 // VALUES restricting a focus node variable to the given focus nodes, if any
 function focusNodeRestriction(
@@ -301,22 +309,29 @@ function toFocusNodes(focusNodes?: (string | Term)[]) {
 
 // The target of a shape without a target: every resource, i.e. every node
 // with a type
-const allResourcesTarget: CreateTarget = (focus) => ({
-  select: [
-    (name) =>
-      `${nodeToString(focus, name)} ${pathToString(predicatePath(PREFIXES.rdf + "type"))} [] .`,
-  ],
-});
+function allResourcesTarget(focus: VariableNode): Target {
+  return {
+    select: [
+      (name) =>
+        `${nodeToString(focus, name)} ${pathToString(predicatePath(PREFIXES.rdf + "type"))} [] .`,
+    ],
+  };
+}
 
 // Traqula's guards, narrowing to its node types instead of to just their type
 // and subType
-const isTermVariable = (node: object): node is TermVariable =>
-  F.isTermVariable(node);
-const isTermBlank = (node: object): node is TermBlank => F.isTermBlank(node);
-const isPatternValues = (node: object): node is PatternValues =>
-  F.isPatternValues(node);
-const isTermIriPrefixed = (node: object): node is TermIriPrefixed =>
-  F.isTermNamedPrefixed(node);
+function isTermVariable(node: object): node is TermVariable {
+  return F.isTermVariable(node);
+}
+function isTermBlank(node: object): node is TermBlank {
+  return F.isTermBlank(node);
+}
+function isPatternValues(node: object): node is PatternValues {
+  return F.isPatternValues(node);
+}
+function isTermIriPrefixed(node: object): node is TermIriPrefixed {
+  return F.isTermNamedPrefixed(node);
+}
 
 // Copies a Traqula AST, replacing the nodes replace returns a node for
 function transformAst(astNode, replace: (astNode) => unknown) {
@@ -338,7 +353,7 @@ function transformAst(astNode, replace: (astNode) => unknown) {
 // Traqula AST
 function renameVariables(ast, rename: (variable: string) => string) {
   let anonymous = 0;
-  const replace = (astNode) => {
+  function replace(astNode) {
     if (isTermVariable(astNode)) {
       return F.termVariable(rename(astNode.value), astNode.loc);
     }
@@ -359,7 +374,7 @@ function renameVariables(ast, rename: (variable: string) => string) {
       );
     }
     return undefined;
-  };
+  }
   return transformAst(ast, replace);
 }
 
@@ -746,8 +761,9 @@ class SparqlGenerator {
     return this.getObjects(shape, PREFIXES.sh + "target").flatMap((target) => {
       const [select] = this.getObjects(target, PREFIXES.sh + "select");
       if (!select) return [];
-      const createTarget: CreateTarget = (focus, focusNodes) =>
-        this.getSparqlTarget(target, select.value, focus, focusNodes);
+      const createTarget: CreateTarget = (focus, focusNodes) => {
+        return this.getSparqlTarget(target, select.value, focus, focusNodes);
+      };
       return [createTarget];
     });
   }
@@ -876,12 +892,12 @@ class SparqlGenerator {
 // Each branch gets its own variables, numbered in order of appearance
 function renderBranch(branch: Branch, next: () => number) {
   const names = new Map<string, string>();
-  const name = (variable: string) => {
+  function name(variable: string) {
     if (!names.has(variable)) {
       names.set(variable, `${variable.replace(/_\d+$/, "")}_${next()}`);
     }
     return names.get(variable);
-  };
+  }
   const patterns = branch.patterns.map((pattern) => pattern(name));
   const templates = branch.templates.map((template) => template(name));
   return { patterns, templates };

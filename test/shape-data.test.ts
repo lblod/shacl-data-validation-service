@@ -13,13 +13,14 @@ const FIXTURES = "test/fixtures/shape-data/";
 const TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const SUB_CLASS_OF = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
 
-const loadFixture = async (name: string, dataset) =>
-  insertContentInDataset(await readFile(FIXTURES + name), dataset);
+async function loadFixture(name: string, dataset) {
+  return insertContentInDataset(await readFile(FIXTURES + name), dataset);
+}
 
 // The triples of a dataset as sorted "subject predicate object" strings, with
 // example.org IRIs, rdf:type and rdfs:subClassOf shortened
-const shortTriples = (dataset: DatasetCore) =>
-  [...dataset]
+function shortTriples(dataset: DatasetCore) {
+  return [...dataset]
     .map((quad) =>
       [quad.subject, quad.predicate, quad.object]
         .map((term) =>
@@ -31,11 +32,14 @@ const shortTriples = (dataset: DatasetCore) =>
         .join(" "),
     )
     .sort();
+}
 
 const engine = new QueryEngine();
-const source = (dataset) => ({
-  match: (...args) => Readable.from(dataset.match(...args)),
-});
+function source(dataset) {
+  return {
+    match: (...args) => Readable.from(dataset.match(...args)),
+  };
+}
 
 describe("generateConstructQuery", () => {
   const shapes = rdf.dataset();
@@ -191,7 +195,7 @@ describe("generateConstructQuery", () => {
 
     // The violations of the focus nodes against the shape on a dataset, as
     // sorted "focus node path constraint" strings
-    const violations = async (dataset: DatasetCore) => {
+    async function violations(dataset: DatasetCore) {
       const reports = await Promise.all(
         focusNodes.map((focusNode) =>
           validateFocusNode(
@@ -212,7 +216,7 @@ describe("generateConstructQuery", () => {
           ].join(" "),
         )
         .sort();
-    };
+    }
 
     const retrieved = await retrieve(
       generateConstructQuery(validationShapes, {

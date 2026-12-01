@@ -33,13 +33,16 @@ export async function initValidationShapes(folder = VALIDATION_SHAPES_FOLDER) {
 }
 
 // Whether a validation shape is loaded
-export const hasValidationShape = (shape: Term) =>
-  VALIDATION_SHAPES.match(shape).size > 0;
+export function hasValidationShape(shape: Term) {
+  return VALIDATION_SHAPES.match(shape).size > 0;
+}
 
 // The data of a resource needed to validate it against a validation shape
-export const getValidationShapeData = (shape: Term, uri: string) =>
-  getShapeData(shape, uri, VALIDATION_SHAPES);
+export function getValidationShapeData(shape: Term, uri: string) {
+  return getShapeData(shape, uri, VALIDATION_SHAPES);
+}
 
 // A validation shape with the shapes it refers to
-export const getValidationShape = (shape: Term) =>
-  shapeWithReferencedShapes(shape, VALIDATION_SHAPES);
+export function getValidationShape(shape: Term) {
+  return shapeWithReferencedShapes(shape, VALIDATION_SHAPES);
+}

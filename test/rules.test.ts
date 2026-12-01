@@ -22,10 +22,13 @@ vi.mock("@lblod/mu-auth-sudo", async () => ({
 
 const FIXTURES = "test/fixtures/rules/";
 
-const loadFixture = async (name: string, dataset) =>
-  insertContentInDataset(await readFile(FIXTURES + name), dataset);
+async function loadFixture(name: string, dataset) {
+  return insertContentInDataset(await readFile(FIXTURES + name), dataset);
+}
 
-const values = (terms) => [...terms].map((term) => term.value).sort();
+function values(terms) {
+  return [...terms].map((term) => term.value).sort();
+}
 
 let rules: DatasetCore;
 
@@ -121,14 +124,14 @@ describe("checkRules", () => {
   // Added to the loaded rules for one test, and removed after it
   const added = [];
 
-  const add = (...quad) => {
+  function add(...quad) {
     const [subject, predicate, object] = quad.map((value) =>
       rdf.namedNode(value),
     );
     const triple = rdf.quad(subject, predicate, object);
     rules.add(triple);
     added.push(triple);
-  };
+  }
 
   afterEach(() => {
     for (const triple of added.splice(0)) rules.delete(triple);

@@ -90,6 +90,18 @@ describe("generateFocusNodeQuery", () => {
       expected: ["session", "sessionWithoutDocument"],
     },
     {
+      name: "no target: every resource",
+      rule: "UntargetedRule",
+      expected: [
+        "audited",
+        "document",
+        "other",
+        "report",
+        "session",
+        "sessionWithoutDocument",
+      ],
+    },
+    {
       name: "nothing for a target that selects nothing",
       rule: "OtherClassRule",
       expected: [],
@@ -116,19 +128,6 @@ describe("generateFocusNodeQuery", () => {
     expect(await selectedFocusNodes("UntargetedRule", options)).toEqual([
       ex("other"),
     ]);
-  });
-
-  test("selects every resource for a rule without a target", async () => {
-    expect(await selectedFocusNodes("UntargetedRule")).toEqual(
-      [
-        "audited",
-        "document",
-        "other",
-        "report",
-        "session",
-        "sessionWithoutDocument",
-      ].map(ex),
-    );
   });
 
   test("applies a rule without a target to the resources that conform to it", async () => {

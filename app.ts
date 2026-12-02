@@ -48,8 +48,6 @@ async function handleResource(namedNode: NamedNodeExt) {
     // given resource type
     const rules = await rulesForResource(resourceToValidate);
 
-    // FIXME: language server complains size property does not exist in
-    // DatasetExt...
     if (rules.size > 0) {
       // NOTE (22/10/2026): We lose the connection between validation shape and
       // rule here, that might be an issue when interpreting the report.  It is

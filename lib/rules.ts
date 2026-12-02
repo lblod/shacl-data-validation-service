@@ -17,6 +17,7 @@ import {
 import { validateFocusNode } from "./engine";
 import { getShapeData } from "./resource-retrieval";
 import {
+  checkShapeNesting,
   type FocusNodeQueryOptions,
   generateFocusNodeQuery,
 } from "./sparql-generation";
@@ -52,6 +53,7 @@ export async function initRules(folder = RULES_FOLDER) {
  */
 export function checkRules(rules: DatasetCore) {
   checkReferencedShapes(rules, "Rules");
+  checkShapeNesting(rules, "Rules");
 
   const referred = rdf.termSet(
     listShapeReferences(rules).map(({ shape }) => shape),

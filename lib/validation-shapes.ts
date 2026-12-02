@@ -7,6 +7,7 @@ import {
 } from "../util/rdf-ext-helpers";
 import { listFiles, readFile } from "../util/config";
 import { getShapeData } from "./resource-retrieval";
+import { checkShapeNesting } from "./sparql-generation";
 
 const VALIDATION_SHAPES_FOLDER = "config/validation-shapes/";
 
@@ -22,6 +23,7 @@ async function loadValidationShapes(folder: string) {
     await insertContentInDataset(fileContents, shapes);
   }
   checkReferencedShapes(shapes, "Validation shapes");
+  checkShapeNesting(shapes, "Validation shapes");
   return shapes;
 }
 

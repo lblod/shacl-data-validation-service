@@ -79,6 +79,8 @@ A resource is handled in two phases: first, the rules are selected that target t
 
 The data of a resource is retrieved with a CONSTRUCT query that `generateConstructQuery` generates from a rule or a validation shape: the triples along its property paths and the data of the shapes it refers to, such as `sh:node` and `sh:or`.  The query always retrieves the data of a single resource: its focus node variable is bound to the resource with `VALUES`.
 
+The query can only retrieve the data of a shape completely when its nesting is bounded.  This service doesn't start when a rule or validation shape nests shapes deeper than 10 levels, or refers back to itself, directly or through the shapes it refers to (a recursive shape, e.g. `sh:node` back to itself along a property path).  Validating such a shape on the part of its data the query can retrieve would give wrong results.  A `sh:class` constraint on a value of the shape's own class, e.g. an agendapunt that refers to the previous agendapunt, isn't recursive: it only checks the type of the value.
+
 The queries run through sudo, bypassing the authorization of mu-authorization, and don't specify a `GRAPH`, so they read the data from all graphs.
 
 SPARQL-based constraints (`sh:sparql`) and SPARQL-based targets without a `sh:select` are not supported.

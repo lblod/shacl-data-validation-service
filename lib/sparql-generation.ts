@@ -1,4 +1,4 @@
-import type { Term } from "@rdfjs/types";
+import type { DatasetCore, Term } from "@rdfjs/types";
 import { Generator } from "@traqula/generator-sparql-1-1";
 import { Parser } from "@traqula/parser-sparql-1-1";
 import {
@@ -611,16 +611,22 @@ class SparqlGenerator {
 
   /*
    * The branches retrieving the data to validate the focus nodes against a
-   * shape. visited holds the shapes being followed, to stop at cycles.
+   * shape. visited holds the shapes being followed. Throws for a shape nested
+   * deeper than maxDepth shapes, or one that refers back to itself: their data
+   * can't be retrieved completely, and validating on part of it would give
+   * wrong results.
    */
   getShapeBranches(shape, focus: QueryNode, visited: string[]): Branch[] {
-    const key = `${shape.termType}:${shape.value}`;
-    if (visited.includes(key)) return [];
     if (visited.length >= this.maxDepth) {
-      console.warn(
-        `Not retrieving the data of ${shape.value}: it is nested deeper than ${this.maxDepth} shapes`,
+      throw new Error(
+        `${shape.value} is nested deeper than ${this.maxDepth} shapes, so its data can't be retrieved`,
       );
-      return [];
+    }
+    const key = `${shape.termType}:${shape.value}`;
+    if (visited.includes(key)) {
+      throw new Error(
+        `${shape.value} refers to itself, so its data can't be retrieved`,
+      );
     }
     const followed = [...visited, key];
 
@@ -957,6 +963,38 @@ export function generateConstructQuery(
 } WHERE {
 ${renderUnion(rendered, options.graph)}
 }`;
+}
+
+/*
+ * Checks that the data of each named shape can be retrieved completely: none
+ * is nested deeper than the maximum depth or refers back to itself. A shape
+ * whose data is only partly retrieved would be validated on part of the data,
+ * so this is checked when the shapes are loaded. Every IRI subject is checked,
+ * since a rule can link to a validation shape without a type; the blank node
+ * shapes are checked through the named shapes that refer to them. The
+ * description names the shapes in the error, e.g. "Rules".
+ */
+export function checkShapeNesting(shapes: DatasetCore, description: string) {
+  const namedShapes = rdf.termSet();
+  const quads = shapes.match();
+  for (const { subject } of quads) {
+    if (subject.termType === TermType.NamedNode) namedShapes.add(subject);
+  }
+  const failures = [];
+  for (const shape of namedShapes) {
+    const sparqlGenerator = new SparqlGenerator(shapes);
+    const focus = sparqlGenerator.createVariable("focus");
+    try {
+      sparqlGenerator.getShapeBranches(shape, focus, []);
+    } catch (error) {
+      failures.push(`${shape.value}: ${(error as Error).message}`);
+    }
+  }
+  if (failures.length) {
+    throw new Error(
+      `${description} can't be retrieved completely: ${failures.join(", ")}`,
+    );
+  }
 }
 
 /*

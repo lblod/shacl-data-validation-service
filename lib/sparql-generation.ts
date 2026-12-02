@@ -909,20 +909,31 @@ function renderBranch(branch: Branch, next: () => number) {
   return { patterns, templates };
 }
 
-// Branches only differing in their variables select or retrieve the same, e.g.
-// the types of the value nodes of sh:or ( [ sh:class A ] [ sh:class B ] )
-function renderDistinctBranches(branches: Branch[]) {
-  const distinctBranches = new Map<string, Branch>();
-  for (const branch of branches) {
-    let local = 0;
-    const { patterns } = renderBranch(branch, () => ++local);
-    const key = patterns.join("\n");
-    if (!distinctBranches.has(key)) distinctBranches.set(key, branch);
-  }
+// Branches are equal when they search for the same patterns and construct the
+// same templates, whatever the numbers of their variables. Patterns and
+// templates are functions, so their text is compared, with the variables of
+// each branch numbered from 1.
+function branchKey(branch: Branch) {
   let count = 0;
-  return [...distinctBranches.values()].map((branch) =>
-    renderBranch(branch, () => ++count),
-  );
+  return JSON.stringify(renderBranch(branch, () => ++count));
+}
+
+// Leaves out equal branches, e.g. the types of the value nodes of
+// sh:or ( [ sh:class A ] [ sh:class B ] ). The variables are numbered across
+// all branches, so no two branches share a variable.
+function renderDistinctBranches(branches: Branch[]) {
+  const rendered = new Map<string, ReturnType<typeof renderBranch>>();
+  let count = 0;
+  for (const branch of branches) {
+    const key = branchKey(branch);
+    if (!rendered.has(key)) {
+      rendered.set(
+        key,
+        renderBranch(branch, () => ++count),
+      );
+    }
+  }
+  return [...rendered.values()];
 }
 
 // The UNION of the patterns of the rendered branches

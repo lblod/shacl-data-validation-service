@@ -57,14 +57,18 @@ async function retrieve(query: string, from = data) {
 describe("generateConstructQuery", () => {
   const shapes = rdf.dataset();
 
-  // The triples retrieved for a shape and a focus node, with their terms
-  // shortened
-  async function retrievedTriples(shape: string, focusNode = "start") {
-    const query = generateConstructQuery(shapes, {
+  // The query generated for a shape and a focus node
+  function queryFor(shape: string, focusNode = "start") {
+    return generateConstructQuery(shapes, {
       shapes: [ex(shape)],
       focusNodes: [ex(focusNode)],
     });
-    return shortTriples(await retrieve(query));
+  }
+
+  // The triples retrieved for a shape and a focus node, with their terms
+  // shortened
+  async function retrievedTriples(shape: string, focusNode?: string) {
+    return shortTriples(await retrieve(queryFor(shape, focusNode)));
   }
 
   beforeAll(async () => {
@@ -159,6 +163,87 @@ describe("generateConstructQuery", () => {
     },
   ])("retrieves $name", async ({ shape, focusNode, expected }) => {
     expect(await retrievedTriples(shape, focusNode)).toEqual(expected);
+  });
+
+  test.each([
+    {
+      name: "a predicate path",
+      shape: "PredicateShape",
+      expected: `CONSTRUCT {
+  ?this_1 <http://example.org/label> ?label_2 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 <http://example.org/label> ?label_2 .
+  }
+}`,
+    },
+    {
+      name: "a zero-or-more path",
+      shape: "ZeroOrMoreShape",
+      expected: `CONSTRUCT {
+  ?via_2 <http://example.org/next> ?next_3 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 <http://example.org/next>* ?via_2 .
+    ?via_2 <http://example.org/next> ?next_3 .
+  }
+}`,
+    },
+    {
+      name: "a shape referred to with sh:node",
+      shape: "NodeShape",
+      expected: `CONSTRUCT {
+  ?this_1 <http://example.org/next> ?next_2 .
+  ?this_3 <http://example.org/next> ?next_4 .
+  ?next_4 <http://example.org/part> ?part_5 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 <http://example.org/next> ?next_2 .
+  }
+  UNION
+  {
+    VALUES ?this_3 { <http://example.org/start> }
+    ?this_3 <http://example.org/next> ?next_4 .
+    ?next_4 <http://example.org/part> ?part_5 .
+  }
+}`,
+    },
+    {
+      name: "the types and superclasses for sh:class",
+      shape: "ClassShape",
+      expected: `CONSTRUCT {
+  ?this_1 <http://example.org/owner> ?owner_2 .
+  ?this_3 <http://example.org/owner> ?owner_4 .
+  ?owner_4 <${TYPE}> ?type_5 .
+  ?this_6 <http://example.org/owner> ?owner_7 .
+  ?owner_7 <${TYPE}> ?type_8 .
+  ?via_9 <${SUB_CLASS_OF}> ?subClassOf_10 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 <http://example.org/owner> ?owner_2 .
+  }
+  UNION
+  {
+    VALUES ?this_3 { <http://example.org/start> }
+    ?this_3 <http://example.org/owner> ?owner_4 .
+    ?owner_4 <${TYPE}> ?type_5 .
+  }
+  UNION
+  {
+    VALUES ?this_6 { <http://example.org/start> }
+    ?this_6 <http://example.org/owner> ?owner_7 .
+    ?owner_7 <${TYPE}> ?type_8 .
+    ?type_8 <${SUB_CLASS_OF}>* ?via_9 .
+    ?via_9 <${SUB_CLASS_OF}> ?subClassOf_10 .
+  }
+}`,
+    },
+  ])("generates the query for $name", ({ shape, expected }) => {
+    expect(queryFor(shape)).toBe(expected);
   });
 
   test("doesn't use the targets of a shape", async () => {

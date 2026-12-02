@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import bodyParser from "body-parser";
 import { app, errorHandler } from "mu";
 import NamedNodeExt from "rdf-ext/lib/NamedNode.js";
+import rdf from "rdf-ext";
 import { validateResource } from "./lib/engine";
 import { REPORTS_DIR, writeReportFile } from "./lib/report";
 import { getResource } from "./lib/resource-retrieval";
@@ -115,10 +116,12 @@ async function handleResource(namedNode: NamedNodeExt) {
 if (env.ENABLE_TEST_API) {
   app.get("/test/validate/:uri", async function (req, res) {
     const uri = req.params.uri;
-    await handleResource(new NamedNodeExt(uri));
+    subjectQueue.enqueue(rdf.namedNode(uri));
 
     res
-      .send(`Resource ${uri} validated, see logs and/or report for results`)
+      .send(
+        `Scheduled validation of resource ${uri}, see logs and/or report for results`,
+      )
       .end();
   });
 }

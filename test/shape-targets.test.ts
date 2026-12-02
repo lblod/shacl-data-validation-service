@@ -125,7 +125,9 @@ describe("generateFocusNodeQuery", () => {
       ex("other"),
     ]);
   });
+});
 
+describe("matchingFocusNodes", () => {
   test("applies a rule without a target to the resources that conform to it", async () => {
     store.data = data;
     const rule = rdf.namedNode(ex("UntargetedRule"));

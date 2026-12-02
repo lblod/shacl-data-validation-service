@@ -41,16 +41,21 @@ function source(dataset) {
   };
 }
 
+const data = rdf.dataset();
+
+beforeAll(async () => {
+  await loadFixture("data.ttl", data);
+});
+
+async function retrieve(query: string, from = data) {
+  const quads = await (
+    await engine.queryQuads(query, { sources: [source(from)] })
+  ).toArray();
+  return rdf.dataset(quads);
+}
+
 describe("generateConstructQuery", () => {
   const shapes = rdf.dataset();
-  const data = rdf.dataset();
-
-  async function retrieve(query: string, from = data) {
-    const quads = await (
-      await engine.queryQuads(query, { sources: [source(from)] })
-    ).toArray();
-    return rdf.dataset(quads);
-  }
 
   // The triples retrieved for a shape and a focus node, with their terms
   // shortened
@@ -64,7 +69,6 @@ describe("generateConstructQuery", () => {
 
   beforeAll(async () => {
     await loadFixture("shapes.ttl", shapes);
-    await loadFixture("data.ttl", data);
   });
 
   const NEXT_CHAIN = [
@@ -186,7 +190,9 @@ describe("generateConstructQuery", () => {
       }),
     ).toBeUndefined();
   });
+});
 
+describe("validateFocusNode", () => {
   test("gives the same validation result as the full data", async () => {
     const validationShapes = rdf.dataset();
     await loadFixture("validation-shapes.ttl", validationShapes);

@@ -648,7 +648,7 @@ class SparqlGenerator {
   }
 
   // The data the constraints on the value nodes of a shape need
-  getValueNodeBranches(shape, value: QueryNode, followed: string[]): Branch[] {
+  getValueNodeBranches(shape, value: QueryNode, visited: string[]): Branch[] {
     const branches = [];
     if (this.getObjects(shape, PREFIXES.sh + "class").length) {
       branches.push(...this.getPathBranches(TYPE_PATH, value));
@@ -670,7 +670,7 @@ class SparqlGenerator {
       ),
     ];
     for (const nestedShape of nestedShapes) {
-      branches.push(...this.getShapeBranches(nestedShape, value, followed));
+      branches.push(...this.getShapeBranches(nestedShape, value, visited));
     }
     return branches;
   }

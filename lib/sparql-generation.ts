@@ -544,14 +544,14 @@ class SparqlGenerator {
       )[0];
     }
     const target = end ?? this.createVariable(iris[0]);
-    const property = this.createVariable("predicate");
+    const predicate = this.createVariable("predicate");
     const values = iris.map(iriToString).join(" ");
     const pattern = inverse
-      ? triplePattern(target, property, start)
-      : triplePattern(start, property, target);
+      ? triplePattern(target, predicate, start)
+      : triplePattern(start, predicate, target);
     return {
       patterns: [
-        (name) => `VALUES ${nodeToString(property, name)} { ${values} }`,
+        (name) => `VALUES ${nodeToString(predicate, name)} { ${values} }`,
         pattern,
       ],
       templates: [pattern],
@@ -654,9 +654,9 @@ class SparqlGenerator {
       branches.push(...this.getPathBranches(TYPE_PATH, value));
     }
     if (this.hasTrueValue(shape, PREFIXES.sh + "closed")) {
-      const property = this.createVariable("property");
+      const predicate = this.createVariable("predicate");
       const object = this.createVariable("object");
-      const pattern = triplePattern(value, property, object);
+      const pattern = triplePattern(value, predicate, object);
       branches.push({ patterns: [pattern], templates: [pattern], end: object });
     }
     const nestedShapes = [
@@ -679,8 +679,8 @@ class SparqlGenerator {
   // property of the focus node
   getPairBranches(shape, focus: QueryNode): Branch[] {
     return PAIR_PREDICATES.flatMap((pair) =>
-      this.getObjects(shape, PREFIXES.sh + pair).flatMap((property) =>
-        this.getPathBranches(predicatePath(property.value), focus),
+      this.getObjects(shape, PREFIXES.sh + pair).flatMap((predicate) =>
+        this.getPathBranches(predicatePath(predicate.value), focus),
       ),
     );
   }
@@ -738,11 +738,11 @@ class SparqlGenerator {
     const subjectsOf = this.getObjects(
       shape,
       PREFIXES.sh + "targetSubjectsOf",
-    ).map((property) => predicatePath(property.value));
+    ).map((predicate) => predicatePath(predicate.value));
     const objectsOf = this.getObjects(
       shape,
       PREFIXES.sh + "targetObjectsOf",
-    ).map((property) => invertPath(predicatePath(property.value)));
+    ).map((predicate) => invertPath(predicatePath(predicate.value)));
     return [...subjectsOf, ...objectsOf].map((path) => (focus, focusNodes) => ({
       select: [
         (name) => {

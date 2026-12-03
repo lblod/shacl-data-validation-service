@@ -1,0 +1,23 @@
+@prefix ex: <http://example.org/> .
+
+# Resources to validate with validation-shapes.ttl
+ex:validPerson a ex:ValidatedPerson ;
+  ex:name "Valid" ;
+  ex:employer ex:validEmployer .
+
+ex:validEmployer a ex:Company ;
+  ex:name "A company" .
+
+ex:invalidPerson a ex:ValidatedPerson ;
+  ex:name 42 ;
+  ex:employer ex:invalidEmployer .
+
+ex:invalidEmployer a ex:Thing .
+
+# A value node the target of the shape selects as well
+ex:childOrganization a ex:ValidatedOrganization ;
+  ex:name "Child" ;
+  ex:parent ex:parentOrganization .
+
+ex:parentOrganization a ex:ValidatedOrganization ;
+  ex:name "Parent" .

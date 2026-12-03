@@ -141,11 +141,6 @@ function resource(name: string) {
   return data.match(rdf.namedNode(ex(name)));
 }
 
-// The report of a resource against a validation shape
-function reportOf(name: string, shape: string) {
-  return validateShape(resource(name), rdf.namedNode(ex(shape)), ex(name));
-}
-
 describe("getValidationShape", () => {
   test("includes a property shape node shapes share", () => {
     for (const shape of ["DocumentShape", "ReportShape"]) {
@@ -160,15 +155,37 @@ describe("getValidationShape", () => {
 
 describe("validateShape", () => {
   test("validates against the shared property shape", async () => {
-    expect((await reportOf("document", "DocumentShape")).conforms).toBe(true);
-    expect((await reportOf("report", "ReportShape")).conforms).toBe(false);
+    const validReport = await validateShape(
+      resource("document"),
+      rdf.namedNode(ex("DocumentShape")),
+      ex("document"),
+    );
+    expect(validReport.conforms).toBe(true);
+
+    const invalidReport = await validateShape(
+      resource("report"),
+      rdf.namedNode(ex("ReportShape")),
+      ex("report"),
+    );
+    expect(invalidReport.conforms).toBe(false);
   });
 
   test("validates against an inline property shape", async () => {
-    expect((await reportOf("session", "SessionShape")).conforms).toBe(true);
-    expect(
-      (await reportOf("sessionWithoutDocument", "SessionShape")).conforms,
-    ).toBe(false);
+    const shape = rdf.namedNode(ex("SessionShape"));
+
+    const validReport = await validateShape(
+      resource("session"),
+      shape,
+      ex("session"),
+    );
+    expect(validReport.conforms).toBe(true);
+
+    const invalidReport = await validateShape(
+      resource("sessionWithoutDocument"),
+      shape,
+      ex("sessionWithoutDocument"),
+    );
+    expect(invalidReport.conforms).toBe(false);
   });
 });
 

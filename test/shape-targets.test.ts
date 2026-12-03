@@ -137,7 +137,7 @@ describe("matchingFocusNodes", () => {
   });
 });
 
-function resource(name: string) {
+function resource(name: string): DatasetCore {
   return data.match(rdf.namedNode(ex(name)));
 }
 
@@ -158,14 +158,14 @@ describe("validateShape", () => {
     const validReport = await validateShape(
       resource("document"),
       rdf.namedNode(ex("DocumentShape")),
-      ex("document"),
+      rdf.namedNode(ex("document")),
     );
     expect(validReport.conforms).toBe(true);
 
     const invalidReport = await validateShape(
       resource("report"),
       rdf.namedNode(ex("ReportShape")),
-      ex("report"),
+      rdf.namedNode(ex("report")),
     );
     expect(invalidReport.conforms).toBe(false);
   });
@@ -176,14 +176,14 @@ describe("validateShape", () => {
     const validReport = await validateShape(
       resource("session"),
       shape,
-      ex("session"),
+      rdf.namedNode(ex("session")),
     );
     expect(validReport.conforms).toBe(true);
 
     const invalidReport = await validateShape(
       resource("sessionWithoutDocument"),
       shape,
-      ex("sessionWithoutDocument"),
+      rdf.namedNode(ex("sessionWithoutDocument")),
     );
     expect(invalidReport.conforms).toBe(false);
   });

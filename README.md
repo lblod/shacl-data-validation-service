@@ -105,7 +105,7 @@ With `REPORT_FORMAT` set to `json-ld`, the reports are written as JSON-LD instea
 With `REPORT_DEBUG_RESULTS` set, the report also has a result for each passed validation, with severity `shn:Debug` (`https://schemas.link/shacl-next#Debug`), which doesn't affect `sh:conforms`.  A report is then written for each validation shape a resource is validated against, also when it conforms.
 
 ## Tests
-The tests check which resources the targets of a shape select, which rules apply to a resource, which data the generated queries retrieve and the validation per shape, without a triplestore.  Run them with `npm test`.
+The tests check which resources the targets of a shape select, which rules apply to a resource, the text of the generated CONSTRUCT queries and the validation per shape, without a triplestore.  Run them with `npm test`.
 
 ## API
 ### GET /health

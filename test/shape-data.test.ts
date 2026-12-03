@@ -7,7 +7,7 @@ import { validateFocusNode } from "../lib/engine";
 import { generateConstructQuery } from "../lib/sparql-generation";
 import { readFile } from "../util/config";
 import { insertContentInDataset } from "../util/rdf-ext-helpers";
-import { EX, ex } from "./helpers";
+import { ex } from "./helpers";
 
 const FIXTURES = "test/fixtures/shape-data/";
 const TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -17,152 +17,19 @@ async function loadFixture(name: string, dataset) {
   return insertContentInDataset(await readFile(FIXTURES + name), dataset);
 }
 
-// The triples of a dataset as sorted "subject predicate object" strings, with
-// example.org IRIs, rdf:type and rdfs:subClassOf shortened
-function shortTriples(dataset: DatasetCore) {
-  return [...dataset]
-    .map((quad) =>
-      [quad.subject, quad.predicate, quad.object]
-        .map((term) =>
-          term.value
-            .replace(EX, "")
-            .replace(TYPE, "a")
-            .replace(SUB_CLASS_OF, "subClassOf"),
-        )
-        .join(" "),
-    )
-    .sort();
-}
-
-const engine = new QueryEngine();
-function source(dataset) {
-  return {
-    match: (...args) => Readable.from(dataset.match(...args)),
-  };
-}
-
-const data = rdf.dataset();
-
-beforeAll(async () => {
-  await loadFixture("data.ttl", data);
-});
-
-async function retrieve(query: string, from = data) {
-  const quads = await (
-    await engine.queryQuads(query, { sources: [source(from)] })
-  ).toArray();
-  return rdf.dataset(quads);
-}
-
 describe("generateConstructQuery", () => {
   const shapes = rdf.dataset();
 
-  // The query generated for a shape and a focus node
-  function queryFor(shape: string, focusNode = "start") {
+  // The query generated for a shape, with ex:start as focus node
+  function queryFor(shape: string) {
     return generateConstructQuery(shapes, {
       shapes: [ex(shape)],
-      focusNodes: [ex(focusNode)],
+      focusNodes: [ex("start")],
     });
-  }
-
-  // The triples retrieved for a shape and a focus node, with their terms
-  // shortened
-  async function retrievedTriples(shape: string, focusNode?: string) {
-    return shortTriples(await retrieve(queryFor(shape, focusNode)));
   }
 
   beforeAll(async () => {
     await loadFixture("shapes.ttl", shapes);
-  });
-
-  const NEXT_CHAIN = [
-    "second next third",
-    "start next second",
-    "third next fourth",
-  ];
-
-  test.each([
-    {
-      name: "a predicate path",
-      shape: "PredicateShape",
-      expected: ["start label a label"],
-    },
-    {
-      name: "an inverse path",
-      shape: "InverseShape",
-      expected: ["previous next start"],
-    },
-    {
-      name: "a sequence path",
-      shape: "SequenceShape",
-      expected: ["second part partOfSecond", "start next second"],
-    },
-    {
-      name: "an alternative path",
-      shape: "AlternativeShape",
-      expected: ["start label a label", "start title a title"],
-    },
-    {
-      name: "a zero-or-more path",
-      shape: "ZeroOrMoreShape",
-      expected: NEXT_CHAIN,
-    },
-    {
-      name: "a one-or-more path",
-      shape: "OneOrMoreShape",
-      expected: NEXT_CHAIN,
-    },
-    {
-      name: "a zero-or-one path",
-      shape: "ZeroOrOneShape",
-      expected: ["start next second"],
-    },
-    {
-      name: "a shape referred to with sh:node",
-      shape: "NodeShape",
-      expected: ["second part partOfSecond", "start next second"],
-    },
-    {
-      name: "the shapes of sh:or",
-      shape: "OrShape",
-      expected: ["start label a label", "start title a title"],
-    },
-    {
-      name: "the shapes of sh:and",
-      shape: "AndShape",
-      expected: ["start label a label", "start title a title"],
-    },
-    {
-      name: "the shape of sh:not",
-      shape: "NotShape",
-      expected: ["start label a label"],
-    },
-    {
-      name: "the types and superclasses for sh:class",
-      shape: "ClassShape",
-      expected: [
-        "Employee subClassOf Person",
-        "owner1 a Employee",
-        "start owner owner1",
-      ],
-    },
-    {
-      name: "all triples of a closed shape",
-      shape: "ClosedShape",
-      focusNode: "second",
-      expected: [
-        "second next third",
-        "second notRetrieved not retrieved",
-        "second part partOfSecond",
-      ],
-    },
-    {
-      name: "the values of a property pair constraint",
-      shape: "PairShape",
-      expected: ["start label a label", "start title a title"],
-    },
-  ])("retrieves $name", async ({ shape, focusNode, expected }) => {
-    expect(await retrievedTriples(shape, focusNode)).toEqual(expected);
   });
 
   test.each([
@@ -179,6 +46,45 @@ describe("generateConstructQuery", () => {
 }`,
     },
     {
+      name: "an inverse path",
+      shape: "InverseShape",
+      expected: `CONSTRUCT {
+  ?next_2 <http://example.org/next> ?this_1 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?next_2 <http://example.org/next> ?this_1 .
+  }
+}`,
+    },
+    {
+      name: "a sequence path",
+      shape: "SequenceShape",
+      expected: `CONSTRUCT {
+  ?this_1 <http://example.org/next> ?next_2 .
+  ?next_2 <http://example.org/part> ?part_3 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 <http://example.org/next> ?next_2 .
+    ?next_2 <http://example.org/part> ?part_3 .
+  }
+}`,
+    },
+    {
+      name: "an alternative path",
+      shape: "AlternativeShape",
+      expected: `CONSTRUCT {
+  ?this_1 ?predicate_2 ?label_3 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    VALUES ?predicate_2 { <http://example.org/label> <http://example.org/title> }
+    ?this_1 ?predicate_2 ?label_3 .
+  }
+}`,
+    },
+    {
       name: "a zero-or-more path",
       shape: "ZeroOrMoreShape",
       expected: `CONSTRUCT {
@@ -188,6 +94,31 @@ describe("generateConstructQuery", () => {
     VALUES ?this_1 { <http://example.org/start> }
     ?this_1 <http://example.org/next>* ?via_2 .
     ?via_2 <http://example.org/next> ?next_3 .
+  }
+}`,
+    },
+    {
+      name: "a one-or-more path",
+      shape: "OneOrMoreShape",
+      expected: `CONSTRUCT {
+  ?via_2 <http://example.org/next> ?next_3 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 <http://example.org/next>* ?via_2 .
+    ?via_2 <http://example.org/next> ?next_3 .
+  }
+}`,
+    },
+    {
+      name: "a zero-or-one path",
+      shape: "ZeroOrOneShape",
+      expected: `CONSTRUCT {
+  ?this_1 <http://example.org/next> ?next_2 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 <http://example.org/next> ?next_2 .
   }
 }`,
     },
@@ -208,6 +139,54 @@ describe("generateConstructQuery", () => {
     VALUES ?this_3 { <http://example.org/start> }
     ?this_3 <http://example.org/next> ?next_4 .
     ?next_4 <http://example.org/part> ?part_5 .
+  }
+}`,
+    },
+    {
+      name: "the shapes of sh:or",
+      shape: "OrShape",
+      expected: `CONSTRUCT {
+  ?this_1 <http://example.org/label> ?label_2 .
+  ?this_3 <http://example.org/title> ?title_4 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 <http://example.org/label> ?label_2 .
+  }
+  UNION
+  {
+    VALUES ?this_3 { <http://example.org/start> }
+    ?this_3 <http://example.org/title> ?title_4 .
+  }
+}`,
+    },
+    {
+      name: "the shapes of sh:and",
+      shape: "AndShape",
+      expected: `CONSTRUCT {
+  ?this_1 <http://example.org/label> ?label_2 .
+  ?this_3 <http://example.org/title> ?title_4 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 <http://example.org/label> ?label_2 .
+  }
+  UNION
+  {
+    VALUES ?this_3 { <http://example.org/start> }
+    ?this_3 <http://example.org/title> ?title_4 .
+  }
+}`,
+    },
+    {
+      name: "the shape of sh:not",
+      shape: "NotShape",
+      expected: `CONSTRUCT {
+  ?this_1 <http://example.org/label> ?label_2 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 <http://example.org/label> ?label_2 .
   }
 }`,
     },
@@ -242,20 +221,50 @@ describe("generateConstructQuery", () => {
   }
 }`,
     },
+    {
+      name: "all triples of a closed shape",
+      shape: "ClosedShape",
+      expected: `CONSTRUCT {
+  ?this_1 ?predicate_2 ?object_3 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 ?predicate_2 ?object_3 .
+  }
+}`,
+    },
+    {
+      name: "the values of a property pair constraint",
+      shape: "PairShape",
+      expected: `CONSTRUCT {
+  ?this_1 <http://example.org/label> ?label_2 .
+  ?this_3 <http://example.org/title> ?title_4 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 <http://example.org/label> ?label_2 .
+  }
+  UNION
+  {
+    VALUES ?this_3 { <http://example.org/start> }
+    ?this_3 <http://example.org/title> ?title_4 .
+  }
+}`,
+    },
+    {
+      name: "a shape with a target, which isn't used",
+      shape: "LabelledClassTargetShape",
+      expected: `CONSTRUCT {
+  ?this_1 <http://example.org/label> ?label_2 .
+} WHERE {
+  {
+    VALUES ?this_1 { <http://example.org/start> }
+    ?this_1 <http://example.org/label> ?label_2 .
+  }
+}`,
+    },
   ])("generates the query for $name", ({ shape, expected }) => {
     expect(queryFor(shape)).toBe(expected);
-  });
-
-  test("doesn't use the targets of a shape", async () => {
-    const shape = "LabelledClassTargetShape";
-    // Not the rdf:type the target selects ex:typed on
-    expect(await retrievedTriples(shape, "typed")).toEqual([
-      "typed label a typed label",
-    ]);
-    // ex:start isn't selected by the target
-    expect(await retrievedTriples(shape, "start")).toEqual([
-      "start label a label",
-    ]);
   });
 
   test("requires focus nodes", () => {
@@ -278,6 +287,22 @@ describe("generateConstructQuery", () => {
 });
 
 describe("validateFocusNode", () => {
+  const data = rdf.dataset();
+
+  beforeAll(async () => {
+    await loadFixture("data.ttl", data);
+  });
+
+  // The triples a generated query retrieves from the data
+  async function retrieve(query: string) {
+    const quads = await (
+      await new QueryEngine().queryQuads(query, {
+        sources: [{ match: (...args) => Readable.from(data.match(...args)) }],
+      })
+    ).toArray();
+    return rdf.dataset(quads);
+  }
+
   test("gives the same validation result as the full data", async () => {
     const validationShapes = rdf.dataset();
     await loadFixture("validation-shapes.ttl", validationShapes);

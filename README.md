@@ -19,6 +19,7 @@ The code snippets in the following sections assume the following prefixes to be 
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix regorg: <http://www.w3.org/ns/regorg#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 ```
 
 ### Rules
@@ -42,6 +43,41 @@ ext:activeOrganizationRule a sh:NodeShape ;
   ext:validationShape ext:organizationWithAltNameShape .
 ```
 
+#### SPARQL-based targets
+A rule can select resources with its own query, in the `sh:select` of a SPARQL-based target:
+
+```ttl
+ext:prefixes sh:declare [
+  sh:prefix "besluit" ;
+  sh:namespace "http://data.vlaanderen.be/ns/besluit#"^^xsd:anyURI
+] .
+
+ext:sessionRule a sh:NodeShape ;
+  sh:target [
+    a sh:SPARQLTarget ;
+    sh:prefixes ext:prefixes ;
+    sh:select """
+      SELECT ?this WHERE {
+        ?this a besluit:Zitting ;
+          besluit:isGehoudenDoor ?bestuursorgaan .
+      }"""
+  ] ;
+  ext:validationShape ext:sessionShape .
+```
+
+The service inserts this query as text in a larger query, so it has to follow these rules:
+
+1. It starts with `SELECT ?this WHERE {` or `SELECT DISTINCT ?this WHERE {`, after any `PREFIX` declarations.  `$this` is allowed too.  There are no comments before `WHERE {`.
+2. Its prefixes, declared with `sh:prefixes` or `PREFIX`, don't clash: within a rule, a prefix always has the same namespace.
+3. It uses `[]` instead of a blank node label like `_:x`.
+4. A subquery directly after `WHERE {` has its own braces: `WHERE { { SELECT ... } }`.
+5. It has no strings that span several lines.
+
+Other variables can have any name.  The query can have its own `LIMIT`, `ORDER BY` or `VALUES`.
+
+This service doesn't check these rules.  A query that breaks them can give an error when it runs, be slow or select the wrong resources.
+
+#### Linked validation shapes
 A rule can link to several validation shapes using `ext:validationShape`. Vice versa, a validation shape can be used by multiple rules.
 This service doesn't start when a rule links to a validation shape that isn't configured.
 

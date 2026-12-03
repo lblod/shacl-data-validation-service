@@ -15,8 +15,6 @@
     "@lblod/mu-auth-sudo": "^1.1.0",
     "@rdfjs/data-model": "^2.1.2",
     "@rdfjs/dataset": "^2.0.3",
-    "@traqula/generator-sparql-1-1": "^1.4.0",
-    "@traqula/parser-sparql-1-1": "^1.4.0",
     "@traqula/rules-sparql-1-1": "^1.4.0",
     "body-parser": "^2.4.0",
     "env-var": "^7.5.0",

@@ -70,6 +70,7 @@ For more information on defining SHACL node shapes see the [SHACL](https://www.w
 |ENABLE_TEST_API    |Whether to enable the endpoints under `/test`, these should only be used for testing and debugging during development|false        |
 |LOGLEVEL           |Level of logging to the console: "silent" or "info"                                                                 |silent       |
 |MAX_REPORTS        |The number of reports to keep.  The oldest reports are removed.                                                     |100          |
+|MAX_SHAPE_DEPTH    |How many levels deep shapes can be nested.  The service doesn't start when a shape is nested deeper.                |10           |
 |QUEUE_POLL_INTERVAL|The number of milliseconds to wait before rechecking the queue.                                                     |100          |
 |REPORT_DEBUG_RESULTS|Whether reports also hold a result for each passed validation, with severity `shn:Debug`.  Resources that conform get a report too.|false        |
 |REPORT_FORMAT      |The format of the report files: "n-triples" or "json-ld"                                                            |n-triples    |
@@ -79,7 +80,7 @@ A resource is handled in two phases: first, the rules are selected that target t
 
 The data of a resource is retrieved with a CONSTRUCT query that `generateConstructQuery` generates from a rule or a validation shape: the triples along its property paths and the data of the shapes it refers to, such as `sh:node` and `sh:or`.  The query always retrieves the data of a single resource: its focus node variable is bound to the resource with `VALUES`.
 
-The query can only retrieve the data of a shape completely when its nesting is bounded.  This service doesn't start when a rule or validation shape nests shapes deeper than 10 levels, or refers back to itself, directly or through the shapes it refers to (a recursive shape, e.g. `sh:node` back to itself along a property path).  Validating such a shape on the part of its data the query can retrieve would give wrong results.  A `sh:class` constraint on a value of the shape's own class, e.g. an agendapunt that refers to the previous agendapunt, isn't recursive: it only checks the type of the value.
+The query can only retrieve the data of a shape completely when its nesting is bounded.  This service doesn't start when a rule or validation shape nests shapes deeper than `MAX_SHAPE_DEPTH` levels, or refers back to itself, directly or through the shapes it refers to (a recursive shape, e.g. `sh:node` back to itself along a property path).  For such a shape, the query would miss some of the data, so the validation could give wrong results.  The depth is limited because the query can grow very fast: if every shape links to three others, each further link adds three times as many parts to the query.  Each nested shape (also a property shape) counts as a level.  A `sh:class` constraint on a value of the shape's own class, e.g. an agendapunt that refers to the previous agendapunt, isn't recursive: it only checks the type of the value.
 
 The queries run through sudo, bypassing the authorization of mu-authorization, and don't specify a `GRAPH`, so they read the data from all graphs.
 

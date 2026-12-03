@@ -13,6 +13,7 @@ import {
 import { sparqlEscapeString, sparqlEscapeUri } from "mu";
 import rdf from "rdf-ext";
 import { PREFIXES, TermType } from "../constants";
+import * as env from "../env";
 import { localName } from "../util/iri";
 import { getListItems, getObjects } from "../util/rdf-ext-helpers";
 
@@ -113,8 +114,6 @@ export type SparqlGenerationOptions = {
   focusNodes: (string | Term)[];
   // Graph to retrieve the data in
   graph?: string;
-  // Maximum number of nested shapes to follow from a shape
-  maxDepth?: number;
 };
 
 export type FocusNodeQueryOptions = {
@@ -393,12 +392,10 @@ function expandPrefixes(ast, prefixes: Record<string, string>) {
 
 class SparqlGenerator {
   shapes;
-  maxDepth: number;
   variableCount = 0;
 
-  constructor(shapes, maxDepth = 10) {
+  constructor(shapes) {
     this.shapes = shapes;
-    this.maxDepth = maxDepth;
   }
 
   // A new variable, named after the hint so the generated query stays
@@ -612,14 +609,15 @@ class SparqlGenerator {
   /*
    * The branches retrieving the data to validate the focus nodes against a
    * shape. visited holds the shapes being followed. Throws for a shape nested
-   * deeper than maxDepth shapes, or one that refers back to itself: their data
+   * deeper than MAX_SHAPE_DEPTH, or one that refers back to itself: their data
    * can't be retrieved completely, and validating on part of it would give
-   * wrong results.
+   * wrong results. The depth is limited because the number of branches can
+   * multiply with each nested shape, so the query can grow very fast.
    */
   getShapeBranches(shape, focus: QueryNode, visited: string[]): Branch[] {
-    if (visited.length >= this.maxDepth) {
+    if (visited.length >= env.MAX_SHAPE_DEPTH) {
       throw new Error(
-        `${shape.value} is nested deeper than ${this.maxDepth} shapes, so its data can't be retrieved`,
+        `${shape.value} is nested deeper than ${env.MAX_SHAPE_DEPTH} shapes (MAX_SHAPE_DEPTH), so its data can't be retrieved`,
       );
     }
     const key = `${shape.termType}:${shape.value}`;
@@ -961,7 +959,7 @@ export function generateConstructQuery(
   shapes,
   options: SparqlGenerationOptions,
 ) {
-  const sparqlGenerator = new SparqlGenerator(shapes, options.maxDepth);
+  const sparqlGenerator = new SparqlGenerator(shapes);
   const branches = sparqlGenerator.getDataBranches(options);
   if (!branches.length) return undefined;
 
@@ -978,7 +976,7 @@ ${renderUnion(rendered, options.graph)}
 
 /*
  * Checks that the data of each named shape can be retrieved completely: none
- * is nested deeper than the maximum depth or refers back to itself. A shape
+ * is nested deeper than MAX_SHAPE_DEPTH or refers back to itself. A shape
  * whose data is only partly retrieved would be validated on part of the data,
  * so this is checked when the shapes are loaded. Every IRI subject is checked,
  * since a rule can link to a validation shape without a type; the blank node

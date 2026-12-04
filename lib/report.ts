@@ -210,11 +210,11 @@ function processReportDataset(report, validatedResource) {
   }
 
   // Replace any remaining blank nodes used as subjects
-  const blankNodes = rdf.termSet();
+  const blankNodeSubjects = rdf.termSet();
   dataset
     .filter((quad) => quad.subject.termType === "BlankNode")
-    .forEach((quad) => blankNodes.add(quad.subject));
-  blankNodes.forEach((bnode) =>
+    .forEach((quad) => blankNodeSubjects.add(quad.subject));
+  blankNodeSubjects.forEach((bnode) =>
     replaceBlankNode(bnode, RESOURCE_BASE + "bnode/", dataset),
   );
 

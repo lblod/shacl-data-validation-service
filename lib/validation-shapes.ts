@@ -16,16 +16,17 @@ export async function loadValidationShapes() {
   }
 }
 
-export function shapeResources(shapeUris) {
+// TODO: Should move to rdf-ext-helpers since this no longer specific to VALIDATION_SHAPES
+export function shapeResources(shapeUris, dataset = VALIDATION_SHAPES) {
   const shapes = rdf.dataset();
-  shapeUris.forEach((uri) => shapeWithReferencedShapes(uri, shapes));
+  shapeUris.forEach((uri) => shapeWithReferencedShapes(uri, shapes, dataset));
 
   return shapes;
 }
 
 // A shape with the blank nodes and the named shapes it refers to, e.g. its
 // sh:property shapes, which node shapes can share.
-function shapeWithReferencedShapes(startingShape, resultingShapes) {
+function shapeWithReferencedShapes(startingShape, resultingShapes, dataset) {
   const visited = rdf.termSet();
   const toVisit = [startingShape];
 
@@ -35,7 +36,7 @@ function shapeWithReferencedShapes(startingShape, resultingShapes) {
     if (!visited.has(term)) {
       visited.add(term);
 
-      VALIDATION_SHAPES.match(term).forEach((quad) => {
+      dataset.match(term).forEach((quad) => {
         resultingShapes.add(quad);
 
         if (

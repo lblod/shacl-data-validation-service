@@ -79,6 +79,8 @@ The SHACL node shapes used to actually validate data resources should be specifi
 
 For more information on defining SHACL node shapes see the [SHACL](https://www.w3.org/TR/shacl/) recommendation or the example files in the configuration folder.
 
+TODO: For shapes with explicit URIs, it is the user's responsibility to update the URI when shapes change (and ensure this shape has a mu:uuid triple.)
+
 ### Environment variables.
 
 |Name                   |Description                                                                                                                        |Default value                                      |

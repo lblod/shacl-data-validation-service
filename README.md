@@ -139,7 +139,7 @@ For more information on defining SHACL node shapes see the [SHACL](https://www.w
 
 |Name                |Description                                                                                                                        |Default value                                      |
 |--------------------|-----------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------|
-|REPORT_GRAPH        |The graph to which validation reports are written.                                                                                 |http://mu.semte.ch/graphs/shacl-validation-reports |
+|REPORT_GRAPH        |The graph to which validation reports are written, every produced validation report will be inserted into this graph.              |http://mu.semte.ch/graphs/shacl-validation-reports |
 |REPORT_RESOURCE_BASE|The base URI used for resources in the validation reports.                                                                         |http://data.lblod.info/id/shacl-validation-reports/|
 |ENABLE_TEST_API     |Whether to enable the endpoints under `/test`, these should only be used for testing and debugging during development              |false                                              |
 |LOGLEVEL            |Level of logging to the console: "silent" or "info"                                                                                |silent                                             |
@@ -152,6 +152,9 @@ For more information on defining SHACL node shapes see the [SHACL](https://www.w
 |QUEUE_POLL_INTERVAL |The number of milliseconds to wait before rechecking the queue.                                                                    |100                                                |
 |BATCH_SIZE          |The maximum number of triples written into the store in a single `INSERT` query                                                    |100                                                |
 |SLEEP_TIME          |The time (in milliseconds) to wait between insert queries                                                                          |1000                                               |
+
+> [!NOTE]
+> The `MAX_REPORTS` environment variable only affects the amount of report files kept, not the number of reports kept in the `REPORT_GRAPH`.   If you want to periodically remove old or outdated reports from the triplestore consider using the [db-cleanup-service](https://github.com/lblod/db-cleanup-service).
 
 ## Methodology
 A resource is handled in two phases: first, the rules are selected that target the resource (using a combination of a generated SELECT query and validation), and second, the resource gets validated with the validation shapes that are linked with the selected rules. Both phases retrieve the data of the resource with the same generated CONSTRUCT queries and validate it with the same validator.

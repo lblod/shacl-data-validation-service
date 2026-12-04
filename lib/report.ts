@@ -47,21 +47,49 @@ const TYPES = {
   RESULT: rdf.namedNode("http://www.w3.org/ns/shacl#ValidationResult"),
 };
 
+/**
+ * Replace each occurrence of oldTerm as subject or object by newTerm in the
+ * given dataset.
+ * @param oldTerm - The Term to be replaced.
+ * @param newTerm - The Term to use as replacement.
+ * @param dataset - The dataset in which the term should be replaced.
+ * @return {Boolean} - A boolean indicating at least one occurrence oldTerm was
+ *   replaced.
+ */
 function replaceTerm(oldTerm, newTerm, dataset) {
+  let hasReplaced = false;
+
   // NOTE (24/11/2026): We ignore quads where subject and object are oldTerm
   // as this does not occur in validation reports.
   dataset.match(oldTerm).forEach((quad) => {
     dataset.delete(quad);
     dataset.add(rdf.quad(newTerm, quad.predicate, quad.object));
+    hasReplaced = hasReplaced || true;
   });
   dataset.match(null, null, oldTerm).forEach((quad) => {
     dataset.delete(quad);
     dataset.add(rdf.quad(quad.subject, quad.predicate, newTerm));
+    hasReplaced = hasReplaced || true;
   });
+
+  return hasReplaced;
 }
 
-// NOTE (24/11/2026): This modifies the provided dataset, avoid calling it when
-// looping over that same dataset.
+/**
+ * Replace all occurrences of a given blank node with a new named node.  Any
+ * occurrence of the given blank node as a quad's subject or object in dataset
+ * is replaced with a new named node.  The provide base URI is used to create
+ * the URI of the new named node.  Furthermore, a UUID quad for the new named
+ * node is added to the dataset.
+ * Note, since this replaces all occurrences in a dataset care should be taken
+ * when calling this function when iterating over (a shallow copy) of the given
+ * dataset.
+ * @param blankNode - The blank node to be replaced.
+ * @param baseUri - The base URI used for the replacing named node.
+ * @param dataset - The dataset in which the blank node should be replace.
+ * @return The named node used to replace the given blank node, nothing if no
+ *   occurrence of the blank was actually replaced.
+ */
 function replaceBlankNode(blankNode, baseUri, dataset) {
   // Construct full URI
   const nodeUuid = uuid();
@@ -69,12 +97,14 @@ function replaceBlankNode(blankNode, baseUri, dataset) {
   const node = rdf.namedNode(uri);
 
   // Replace all references the the blank node
-  replaceTerm(blankNode, node, dataset);
+  const hasReplaced = replaceTerm(blankNode, node, dataset);
 
-  // Add UUID triple
-  dataset.add(rdf.quad(node, PREDICATES.UUID, rdf.literal(nodeUuid)));
+  if (hasReplaced) {
+    // Add UUID triple
+    dataset.add(rdf.quad(node, PREDICATES.UUID, rdf.literal(nodeUuid)));
 
-  return node;
+    return node;
+  }
 }
 
 /**
@@ -119,7 +149,9 @@ function processShapeResources(
     // NOTE (01/12/2026): If inplace is truthy the above call already replaces
     // all occurrences of bnode in the target dataset.  There is no need to keep
     // track of them.
-    if (!inplace) {
+    // If namedNode is falsy the above replaceBlankNode did not actually replace
+    // anything, so no need to keep track of it.
+    if (!inplace && namedNode) {
       replacements.set(bnode.value, namedNode);
     }
   });
@@ -153,6 +185,10 @@ function processReportDataset(report, validatedResource) {
   const validationReports = dataset.match(null, PREDICATES.TYPE, TYPES.REPORT);
 
   for (const validationReport of validationReports) {
+    // NOTE (04/12/2026): replaceBlankNode has to return an actual named node
+    // here.  Otherwise, it would mean there was not a validation.subject to
+    // replace, which conflicts with the above construction of
+    // validationReports.
     const reportNode = replaceBlankNode(
       validationReport.subject,
       RESOURCE_BASE + "report/",

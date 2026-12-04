@@ -130,6 +130,9 @@ ext:hasLabel a sh:PropertyShape ;
   sh:minCount 1 .
 ```
 
+> [!IMPORTANT]
+> For property shapes with an explicit URI it is advised to use a stable URI and update it accordingly when the shapes changes.  Note that property shapes can be stored in the triplestore as part of validation reports.
+
 For more information on defining SHACL node shapes see the [SHACL](https://www.w3.org/TR/shacl/) recommendation or the example files in the configuration folder.
 
 ### Environment variables.

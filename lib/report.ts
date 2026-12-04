@@ -224,11 +224,13 @@ function processReportDataset(report, validatedResource) {
 
   // Finally replace any lingering blank node objects.  For example, the object
   // of a sh:value can be a blank node.
+  const blankNodeObjects = rdf.termSet();
   dataset
     .filter((quad) => quad.object.termType === "BlankNode")
-    .forEach((quad) =>
-      replaceBlankNode(quad.object, RESOURCE_BASE + "bnode/", dataset),
-    );
+    .forEach((quad) => blankNodeObjects.add(quad.object));
+  blankNodeObjects.forEach((bnode) =>
+    replaceBlankNode(bnode, RESOURCE_BASE + "bnode/", dataset),
+  );
 
   return dataset;
 }

@@ -1,12 +1,14 @@
+import type { DatasetCore, Term } from "@rdfjs/types";
 import rdf from "rdf-ext";
 import { PREFIXES } from "../constants";
 import * as env from "../env";
+import type { ValidationReport } from "../types";
 import { getObjects } from "../util/rdf-ext-helpers";
 import { validateFocusNode } from "./engine";
 import { rulesForResource, validationShapesOfRules } from "./rules";
 import {
+  getValidationShape,
   getValidationShapeData,
-  shapeWithReferencedShapes,
 } from "./validation-shapes";
 
 /*
@@ -63,15 +65,15 @@ function fillMessageVariables(report, shapes, data) {
 // it refers to. With REPORT_DEBUG_RESULTS, the report also has the passed
 // validations. The variables of the result messages are filled, see
 // fillMessageVariables.
-export async function validateShape(data, shape, uri: string) {
-  const shapes = shapeWithReferencedShapes(shape);
-  const report = await validateFocusNode(
-    data,
-    shapes,
-    shape,
-    rdf.namedNode(uri),
-    { debug: env.REPORT_DEBUG_RESULTS },
-  );
+export async function validateShape(
+  data: DatasetCore,
+  shape: Term,
+  focusNode: Term,
+): Promise<ValidationReport> {
+  const shapes = getValidationShape(shape);
+  const report = await validateFocusNode(data, shapes, shape, focusNode, {
+    debug: env.REPORT_DEBUG_RESULTS,
+  });
   fillMessageVariables(report, shapes, data);
   return report;
 }
@@ -84,6 +86,7 @@ export async function validateShape(data, shape, uri: string) {
  * both are empty.
  */
 export async function validateResource(uri: string) {
+  const focusNode = rdf.namedNode(uri);
   const results = [];
   const errors = [];
   // In series: one query at a time on the store, and a failing shape doesn't
@@ -92,7 +95,8 @@ export async function validateResource(uri: string) {
   for (const shape of shapes) {
     try {
       const data = await getValidationShapeData(shape, uri);
-      results.push({ shape, report: await validateShape(data, shape, uri) });
+      const report = await validateShape(data, shape, focusNode);
+      results.push({ shape, report });
     } catch (error) {
       errors.push({ shape, error });
     }

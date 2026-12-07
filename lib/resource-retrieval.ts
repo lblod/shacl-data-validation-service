@@ -27,8 +27,6 @@ export async function resourceExists(uri: string) {
  * rule already selected the resource.
  */
 export async function getShapeData(shape, uri: string, shapes: DatasetCore) {
-  if (!uri)
-    throw new Error(`No resource to retrieve the data of ${shape.value}`);
   const options = { shapes: [shape], focusNodes: [uri] };
   const queries = [
     generateConstructQuery(shapes, options),

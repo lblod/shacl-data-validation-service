@@ -1,7 +1,7 @@
 {
   "name": "shacl-data-validation-service",
   "version": "0.0.0",
-  "description": "TODO",
+  "description": "A service to validate resources using SHACL shapes.",
   "license": "MIT",
   "author": "info@redpencil.io",
   "type": "module",
@@ -15,13 +15,10 @@
     "@lblod/mu-auth-sudo": "^1.1.0",
     "@rdfjs/data-model": "^2.1.2",
     "@rdfjs/dataset": "^2.0.3",
-    "@traqula/generator-sparql-1-1": "^1.4.0",
-    "@traqula/parser-sparql-1-1": "^1.4.0",
     "@traqula/rules-sparql-1-1": "^1.4.0",
     "body-parser": "^2.4.0",
     "env-var": "^7.5.0",
     "jsonld": "^9.0.0",
-    "lru-cache": "^5.1.1",
     "rdf-ext": "^2.6.0",
     "shacl-engine": "^1.1.2"
   },

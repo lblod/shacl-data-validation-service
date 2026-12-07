@@ -1,5 +1,7 @@
+import type { DatasetCore, Term } from "@rdfjs/types";
 import rdf from "rdf-ext";
 import Validator from "shacl-engine/Validator.js";
+import type { ValidationReport } from "../types";
 
 /*
  * shacl-engine skips the validation of an empty data graph, so a focus node
@@ -23,12 +25,12 @@ const NOT_EMPTY = rdf.quad(
  * dataset().
  */
 export async function validateFocusNode(
-  data,
-  shapes,
-  shape,
-  focusNode,
+  data: DatasetCore,
+  shapes: DatasetCore,
+  shape: Term,
+  focusNode: Term,
   { debug = false } = {},
-) {
+): Promise<ValidationReport> {
   const validator = new Validator(shapes, { factory: rdf, debug });
   const dataset = data.size ? data : rdf.dataset([NOT_EMPTY]);
   return validator.validate({ dataset, terms: [focusNode] }, [

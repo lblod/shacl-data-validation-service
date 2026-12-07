@@ -6,7 +6,40 @@
 The SHACL data validation service provides functionality to validate data resources against [SHACL](https://www.w3.org/TR/shacl/) node shapes.  Rules, which are SHACL node shapes themselves, decide which resources are validated against which shapes.  This service uses the [shacl-engine](https://github.com/rdf-ext/shacl-engine) to perform the actual validations.
 
 ## Getting started
-TODO
+### How to add the service to your application
+Add the service tho your application's `docker-compose.yml`.  The `/config` volume is where the configuration files will be loaded from, see the [configuration](#configuration) for more info.  The `/share` volume is the service will write its report files.
+
+```yaml
+  shacl-data-validation:
+    image: lblod/shacl-data-validation-service:x.y.z
+    volumes:
+      - ./config/shacl-data-validation:/config
+      - ./data/shacl-validation:/share
+```
+
+Second, configure your application's [delta notifier](https://github.com/mu-semtech/delta-notifier) to forward the appropriate delta messages to this service.  The simplest configuration is to forward all delta messages to the service.  It is advised to enable the `ignoreFromSelf` option to avoid that this service will react to its own validation report insertions.
+
+```js
+// delta notifier configuration
+export default [
+  {
+    match: {
+      subject: {},
+    },
+    callback: {
+      url: "http://shacl-data-validation/delta",
+      method: "POST",
+    },
+    options: {
+      resourceFormat: "v0.0.1",  // Make sure to use this format, v0.0.0-genesis is NOT suported
+      gracePeriod: 10000,
+      ignoreFromSelf: true,  // Not strictly necessary but decreases the load on the service
+    },
+  },
+];
+```
+
+Consult the delta notifier documentation if you want to limit which delta messages are forwarded to the service.  Be aware that is may interact with the service's configuration in unexpected ways.
 
 ## Configuration
 This service is configured with a set of rules and a set of SHACL node shapes used in the actual data validation.
@@ -19,6 +52,7 @@ The code snippets in the following sections assume the following prefixes to be 
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix regorg: <http://www.w3.org/ns/regorg#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 ```
 
 ### Rules
@@ -42,6 +76,41 @@ ext:activeOrganizationRule a sh:NodeShape ;
   ext:validationShape ext:organizationWithAltNameShape .
 ```
 
+#### SPARQL-based targets
+A rule can select resources with its own query, in the `sh:select` of a SPARQL-based target:
+
+```ttl
+ext:prefixes sh:declare [
+  sh:prefix "besluit" ;
+  sh:namespace "http://data.vlaanderen.be/ns/besluit#"^^xsd:anyURI
+] .
+
+ext:sessionRule a sh:NodeShape ;
+  sh:target [
+    a sh:SPARQLTarget ;
+    sh:prefixes ext:prefixes ;
+    sh:select """
+      SELECT ?this WHERE {
+        ?this a besluit:Zitting ;
+          besluit:isGehoudenDoor ?bestuursorgaan .
+      }"""
+  ] ;
+  ext:validationShape ext:sessionShape .
+```
+
+The service inserts this query as text in a larger query, so it has to follow these rules:
+
+1. It starts with `SELECT ?this WHERE {` or `SELECT DISTINCT ?this WHERE {`, after any `PREFIX` declarations.  `$this` is allowed too.  There are no comments before `WHERE {`.
+2. Its prefixes, declared with `sh:prefixes` or `PREFIX`, don't clash: within a rule, a prefix always has the same namespace.
+3. It uses `[]` instead of a blank node label like `_:x`.
+4. A subquery directly after `WHERE {` has its own braces: `WHERE { { SELECT ... } }`.
+5. It has no strings that span several lines.
+
+Other variables can have any name.  The query can have its own `LIMIT`, `ORDER BY` or `VALUES`.
+
+This service doesn't check these rules.  A query that breaks them can give an error when it runs, be slow or select the wrong resources.
+
+#### Linked validation shapes
 A rule can link to several validation shapes using `ext:validationShape`. Vice versa, a validation shape can be used by multiple rules.
 This service doesn't start when a rule links to a validation shape that isn't configured.
 
@@ -71,6 +140,7 @@ For more information on defining SHACL node shapes see the [SHACL](https://www.w
 |ENABLE_TEST_API    |Whether to enable the endpoints under `/test`, these should only be used for testing and debugging during development|false        |
 |LOGLEVEL           |Level of logging to the console: "silent" or "info"                                                                 |silent       |
 |MAX_REPORTS        |The number of reports to keep.  The oldest reports are removed.                                                     |100          |
+|MAX_SHAPE_DEPTH    |How many levels deep shapes can be nested.  The service doesn't start when a shape is nested deeper.                |10           |
 |QUEUE_POLL_INTERVAL|The number of milliseconds to wait before rechecking the queue.                                                     |100          |
 |REPORT_DEBUG_RESULTS|Whether reports also hold a result for each passed validation, with severity `shn:Debug`.  Resources that conform get a report too.|false        |
 |REPORT_FORMAT      |The format of the report files: "n-triples" or "json-ld"                                                            |n-triples    |
@@ -80,6 +150,8 @@ For more information on defining SHACL node shapes see the [SHACL](https://www.w
 A resource is handled in two phases: first, the rules are selected that target the resource (using a combination of a generated SELECT query and validation), and second, the resource gets validated with the validation shapes that are linked with the selected rules. Both phases retrieve the data of the resource with the same generated CONSTRUCT queries and validate it with the same validator.
 
 The data of a resource is retrieved with a CONSTRUCT query that `generateConstructQuery` generates from a rule or a validation shape: the triples along its property paths and the data of the shapes it refers to, such as `sh:node` and `sh:or`.  The query always retrieves the data of a single resource: its focus node variable is bound to the resource with `VALUES`.
+
+The query can only retrieve the data of a shape completely when its nesting is bounded.  This service doesn't start when a rule or validation shape nests shapes deeper than `MAX_SHAPE_DEPTH` levels, or refers back to itself, directly or through the shapes it refers to (a recursive shape, e.g. `sh:node` back to itself along a property path).  For such a shape, the query would miss some of the data, so the validation could give wrong results.  The depth is limited because the query can grow very fast: if every shape links to three others, each further link adds three times as many parts to the query.  Each nested shape (also a property shape) counts as a level.  A `sh:class` constraint on a value of the shape's own class, e.g. an agendapunt that refers to the previous agendapunt, isn't recursive: it only checks the type of the value.
 
 The queries run through sudo, bypassing the authorization of mu-authorization, and don't specify a `GRAPH`, so they read the data from all graphs.
 
@@ -107,7 +179,7 @@ With `REPORT_DEBUG_RESULTS` set, the report also has a result for each passed va
 A resource is validated when a delta message mentions it, and, with `CRON_SCHEDULE` set, periodically.  A periodic run validates every resource the rules target, a batch at a time (see [lib/batch.ts](lib/batch.ts)): for each rule, its focus node query selects `TARGET_BATCH_SIZE` resources, these are validated as above, and the next `TARGET_BATCH_SIZE` resources are selected with an `OFFSET` once they are done.  A resource several rules target is validated once per run.  A run validates its resources one after the other, separately from the queue of the delta messages.  A run that is due while the previous one is still busy is skipped.  A run doesn't know which resources were validated before, so each run validates all of them.
 
 ## Tests
-The tests check which resources the targets of a shape select, which rules apply to a resource, which data the generated queries retrieve and the validation per shape, without a triplestore.  Run them with `npm test`.
+The tests check which resources the targets of a shape select, which rules apply to a resource, the text of the generated CONSTRUCT queries and the validation per shape, without a triplestore.  Run them with `npm test`.
 
 ## API
 ### GET /health

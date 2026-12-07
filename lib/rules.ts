@@ -7,28 +7,21 @@ import {
   VALIDATION_SHAPE_PREDICATE,
 } from "../constants";
 import { listFiles, readFile } from "../util/config";
-import { getObjects, insertContentInDataset } from "../util/rdf-ext-helpers";
+import {
+  checkReferencedShapes,
+  getObjects,
+  insertContentInDataset,
+  listShapeReferences,
+  shapeWithReferencedShapes,
+} from "../util/rdf-ext-helpers";
 import { validateFocusNode } from "./engine";
 import { getShapeData } from "./resource-retrieval";
 import {
+  checkShapeNesting,
   type FocusNodeQueryOptions,
   generateFocusNodeQuery,
 } from "./sparql-generation";
-import {
-  checkReferencedShapes,
-  hasValidationShape,
-  listShapeReferences,
-  shapeWithReferencedShapes,
-} from "./validation-shapes";
-
-/*
- * A rule is a SHACL node shape that decides which resources are validated
- * against the validation shapes it links to with ext:validationShape. Its
- * targets select the resources it may apply to; a rule without a target may
- * apply to every resource. Of those, it applies to the ones that conform to
- * the property shapes of the rule. The targets of the validation shapes don't
- * matter.
- */
+import { hasValidationShape } from "./validation-shapes";
 
 const RULES_FOLDER = "config/rules/";
 
@@ -60,6 +53,7 @@ export async function initRules(folder = RULES_FOLDER) {
  */
 export function checkRules(rules: DatasetCore) {
   checkReferencedShapes(rules, "Rules");
+  checkShapeNesting(rules, "Rules");
 
   const referred = rdf.termSet(
     listShapeReferences(rules).map(({ shape }) => shape),

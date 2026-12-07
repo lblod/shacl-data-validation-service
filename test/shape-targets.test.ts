@@ -4,17 +4,12 @@ import { Readable } from "node:stream";
 import rdf from "rdf-ext";
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { resourceExists } from "../lib/resource-retrieval";
-import {
-  initRules,
-  matchingFocusNodes,
-  rulesForResource,
-  validationShapesOfRules,
-} from "../lib/rules";
+import { initRules, matchingFocusNodes } from "../lib/rules";
 import { generateFocusNodeQuery } from "../lib/sparql-generation";
 import { validateResource, validateShape } from "../lib/validation";
 import {
+  getValidationShape,
   initValidationShapes,
-  shapeWithReferencedShapes,
 } from "../lib/validation-shapes";
 import { readFile } from "../util/config";
 import { insertContentInDataset } from "../util/rdf-ext-helpers";
@@ -27,8 +22,9 @@ vi.mock("@lblod/mu-auth-sudo", async () => ({
 
 const FIXTURES = "test/fixtures/shape-targets/";
 
-const loadFixture = async (name: string, dataset) =>
-  insertContentInDataset(await readFile(FIXTURES + name), dataset);
+async function loadFixture(name: string, dataset) {
+  return insertContentInDataset(await readFile(FIXTURES + name), dataset);
+}
 
 // The rules, for the queries generated from them
 let rules: DatasetCore;
@@ -90,6 +86,18 @@ describe("generateFocusNodeQuery", () => {
       expected: ["session", "sessionWithoutDocument"],
     },
     {
+      name: "no target: every resource",
+      rule: "UntargetedRule",
+      expected: [
+        "audited",
+        "document",
+        "other",
+        "report",
+        "session",
+        "sessionWithoutDocument",
+      ],
+    },
+    {
       name: "nothing for a target that selects nothing",
       rule: "OtherClassRule",
       expected: [],
@@ -121,20 +129,9 @@ describe("generateFocusNodeQuery", () => {
       ex("other"),
     ]);
   });
+});
 
-  test("selects every resource for a rule without a target", async () => {
-    expect(await selectedFocusNodes("UntargetedRule")).toEqual(
-      [
-        "audited",
-        "document",
-        "other",
-        "report",
-        "session",
-        "sessionWithoutDocument",
-      ].map(ex),
-    );
-  });
-
+describe("matchingFocusNodes", () => {
   test("applies a rule without a target to the resources that conform to it", async () => {
     store.data = data;
     const rule = rdf.namedNode(ex("UntargetedRule"));
@@ -144,62 +141,59 @@ describe("generateFocusNodeQuery", () => {
   });
 });
 
-describe("validation shapes for a resource", () => {
-  const resource = (name: string) => data.match(rdf.namedNode(ex(name)));
+function resource(name: string): DatasetCore {
+  return data.match(rdf.namedNode(ex(name)));
+}
 
-  // The validation shapes the rules that apply to a resource link to, with a
-  // store holding its data
-  async function shapesFor(name: string) {
-    store.data = resource(name);
-    return validationShapesOfRules(await rulesForResource(ex(name)));
-  }
-
-  async function shapeUrisFor(name: string) {
-    return [...(await shapesFor(name))].map((shape) => shape.value).sort();
-  }
-
-  test("selects a shape through a rule's sh:targetClass", async () => {
-    expect(await shapeUrisFor("document")).toEqual([ex("DocumentShape")]);
-  });
-
-  test("selects a shape through a rule's SPARQL-based target", async () => {
-    expect(await shapeUrisFor("session")).toEqual([ex("SessionShape")]);
-  });
-
-  test("selects nothing for a resource no rule applies to", async () => {
-    expect(await shapeUrisFor("other")).toEqual([]);
-  });
-
-  test("includes a property shape node shapes share", async () => {
-    for (const name of ["document", "report"]) {
-      const [shape] = await shapesFor(name);
+describe("getValidationShape", () => {
+  test("includes a property shape node shapes share", () => {
+    for (const shape of ["DocumentShape", "ReportShape"]) {
       expect(
-        shapeWithReferencedShapes(shape).match(rdf.namedNode(ex("hasTitle")))
-          .size,
+        getValidationShape(rdf.namedNode(ex(shape))).match(
+          rdf.namedNode(ex("hasTitle")),
+        ).size,
       ).toBeGreaterThan(0);
     }
   });
+});
 
-  // The report of a resource against the shape a rule selects for it
-  async function reportOf(name: string) {
-    const [shape] = await shapesFor(name);
-    return validateShape(resource(name), shape, ex(name));
-  }
-
+describe("validateShape", () => {
   test("validates against the shared property shape", async () => {
-    expect((await reportOf("document")).conforms).toBe(true);
-    expect(await shapeUrisFor("report")).toEqual([ex("ReportShape")]);
-    expect((await reportOf("report")).conforms).toBe(false);
+    const validReport = await validateShape(
+      resource("document"),
+      rdf.namedNode(ex("DocumentShape")),
+      rdf.namedNode(ex("document")),
+    );
+    expect(validReport.conforms).toBe(true);
+
+    const invalidReport = await validateShape(
+      resource("report"),
+      rdf.namedNode(ex("ReportShape")),
+      rdf.namedNode(ex("report")),
+    );
+    expect(invalidReport.conforms).toBe(false);
   });
 
-  test("validates against a shape selected through a SPARQL-based target", async () => {
-    expect((await reportOf("session")).conforms).toBe(true);
-    expect(await shapeUrisFor("sessionWithoutDocument")).toEqual([
-      ex("SessionShape"),
-    ]);
-    expect((await reportOf("sessionWithoutDocument")).conforms).toBe(false);
-  });
+  test("validates against an inline property shape", async () => {
+    const shape = rdf.namedNode(ex("SessionShape"));
 
+    const validReport = await validateShape(
+      resource("session"),
+      shape,
+      rdf.namedNode(ex("session")),
+    );
+    expect(validReport.conforms).toBe(true);
+
+    const invalidReport = await validateShape(
+      resource("sessionWithoutDocument"),
+      shape,
+      rdf.namedNode(ex("sessionWithoutDocument")),
+    );
+    expect(invalidReport.conforms).toBe(false);
+  });
+});
+
+describe("validateResource", () => {
   test("gives a report per shape the rules link to", async () => {
     store.data = resource("audited");
     const { results, errors } = await validateResource(ex("audited"));
@@ -219,7 +213,9 @@ describe("validation shapes for a resource", () => {
       errors: [],
     });
   });
+});
 
+describe("resourceExists", () => {
   test("finds no resource that doesn't exist", async () => {
     store.data = rdf.dataset();
     expect(await resourceExists(ex("unknown"))).toBe(false);

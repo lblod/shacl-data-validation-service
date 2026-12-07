@@ -22,10 +22,13 @@ vi.mock("@lblod/mu-auth-sudo", async () => ({
 
 const FIXTURES = "test/fixtures/rules/";
 
-const loadFixture = async (name: string, dataset) =>
-  insertContentInDataset(await readFile(FIXTURES + name), dataset);
+async function loadFixture(name: string, dataset) {
+  return insertContentInDataset(await readFile(FIXTURES + name), dataset);
+}
 
-const values = (terms) => [...terms].map((term) => term.value).sort();
+function values(terms) {
+  return [...terms].map((term) => term.value).sort();
+}
 
 let rules: DatasetCore;
 
@@ -37,7 +40,7 @@ beforeAll(async () => {
   await loadFixture("data.ttl", store.data);
 });
 
-describe("rules for a resource", () => {
+describe("rulesForResource", () => {
   test.each([
     {
       resource: "activeOrg",
@@ -59,14 +62,35 @@ describe("rules for a resource", () => {
     // ex:thing conforms to ex:SingleStatusRule, which targets organizations
     expect((await rulesForResource(ex("thing"))).size).toBe(0);
   });
+});
 
-  test("links to each validation shape once", async () => {
-    const rules = await rulesForResource(ex("activeOrg"));
-    expect(values(validationShapesOfRules(rules))).toEqual(
-      ["AltLabelShape", "LocalShape", "StatusShape"].map(ex),
+describe("validationShapesOfRules", () => {
+  test.each([
+    {
+      name: "the shape of a rule",
+      ruleNames: ["ActiveRule"],
+      expected: ["AltLabelShape"],
+    },
+    {
+      name: "the shapes of several rules",
+      ruleNames: ["ActiveRule", "LocalRule"],
+      expected: ["AltLabelShape", "LocalShape"],
+    },
+    {
+      name: "a shape several rules link to once",
+      ruleNames: ["ActiveRule", "OpenRule"],
+      expected: ["AltLabelShape"],
+    },
+    { name: "nothing without rules", ruleNames: [], expected: [] },
+  ])("gives $name", ({ ruleNames, expected }) => {
+    const ruleTerms = ruleNames.map((name) => rdf.namedNode(ex(name)));
+    expect(values(validationShapesOfRules(ruleTerms))).toEqual(
+      expected.map(ex),
     );
   });
+});
 
+describe("validateResource", () => {
   test("validates a resource against the shapes of its rules", async () => {
     // ex:StatusShape conforms although its target doesn't select ex:pendingOrg
     const { results, errors } = await validateResource(ex("pendingOrg"));
@@ -100,14 +124,14 @@ describe("checkRules", () => {
   // Added to the loaded rules for one test, and removed after it
   const added = [];
 
-  const add = (...quad) => {
+  function add(...quad) {
     const [subject, predicate, object] = quad.map((value) =>
       rdf.namedNode(value),
     );
     const triple = rdf.quad(subject, predicate, object);
     rules.add(triple);
     added.push(triple);
-  };
+  }
 
   afterEach(() => {
     for (const triple of added.splice(0)) rules.delete(triple);

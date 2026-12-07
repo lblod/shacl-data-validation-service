@@ -1,21 +1,11 @@
 import type { DatasetCore, Term } from "@rdfjs/types";
-import { Generator } from "@traqula/generator-sparql-1-1";
-import { Parser } from "@traqula/parser-sparql-1-1";
-import {
-  AstFactory,
-  lex,
-  type PatternValues,
-  type QueryConstruct,
-  type QuerySelect,
-  type TermBlank,
-  type TermIriPrefixed,
-  type TermVariable,
-} from "@traqula/rules-sparql-1-1";
+import { lex } from "@traqula/rules-sparql-1-1";
 import { sparqlEscapeString, sparqlEscapeUri } from "mu";
 import rdf from "rdf-ext";
 import { PREFIXES, TermType } from "../constants";
+import * as env from "../env";
 import { localName } from "../util/iri";
-import { getObjects } from "../util/rdf-ext-helpers";
+import { getListItems, getObjects } from "../util/rdf-ext-helpers";
 
 /*
  * Generates SPARQL queries from SHACL shapes:
@@ -52,11 +42,6 @@ const XSD_STRING = PREFIXES.xsd + "string";
 
 const PAIR_PREDICATES = ["equals", "disjoint", "lessThan", "lessThanOrEqual"];
 const LOGICAL_LIST_PREDICATES = ["and", "or", "xone"];
-
-// Traqula parsers are expensive to create, a parser is reused for all queries
-const parser = new Parser();
-const generator = new Generator();
-const F = new AstFactory();
 
 enum PathType {
   Predicate = "predicate",
@@ -96,6 +81,22 @@ type VariableNode = { variable: string };
 // A node of a graph pattern: a variable or a constant in SPARQL syntax
 type QueryNode = VariableNode | { constant: string };
 
+// The focus node in a query for focus nodes. It isn't renamed, so it's the
+// ?this the query of a SPARQL-based target selects. The targets can share it:
+// each has its own branch of the UNION.
+const THIS: QueryNode = { constant: `?${THIS_VARIABLE}` };
+
+// The PREFIX declarations at the start of the query of a SPARQL-based target
+const PREFIX_DECLARATION = /PREFIX\s+[^\s:]*:\s*<[^>]*>/gi;
+const PROLOGUE = new RegExp(`^(?:\\s*${PREFIX_DECLARATION.source})*\\s*`, "i");
+
+// The start of that query after its PREFIX declarations, up to its first pattern
+const SELECT_THIS = /^SELECT\s+(?:DISTINCT\s+)?[?$]this\s+WHERE\s*\{/i;
+
+// $this or ?this in the query of a SPARQL rule, which is replaced by the focus
+// node as text
+const THIS_REFERENCE = /[$?]this\b/g;
+
 // Part of a query, rendered with the names of the variables of its branch
 type Fragment = (name: (variable: string) => string) => string;
 
@@ -106,8 +107,8 @@ type Branch = { patterns: Fragment[]; templates: Fragment[]; end: QueryNode };
 // The patterns selecting the focus nodes of a target
 type Target = { select: Fragment[] };
 
-// A target for a focus node variable
-type CreateTarget = (focus: VariableNode, focusNodes?: Term[]) => Target;
+// A target for a focus node
+type CreateTarget = (focus: QueryNode, focusNodes?: Term[]) => Target;
 
 export type SparqlGenerationOptions = {
   // The shapes to retrieve data for
@@ -117,8 +118,6 @@ export type SparqlGenerationOptions = {
   focusNodes: (string | Term)[];
   // Graph to retrieve the data in
   graph?: string;
-  // Maximum number of nested shapes to follow from a shape
-  maxDepth?: number;
 };
 
 export type FocusNodeQueryOptions = {
@@ -150,7 +149,9 @@ function validLanguage(value: string) {
   return value;
 }
 
-const iriToString = (value: string) => sparqlEscapeUri(validIri(value));
+function iriToString(value: string) {
+  return sparqlEscapeUri(validIri(value));
+}
 
 function literalToString(
   value: string,
@@ -181,34 +182,20 @@ function termToString(term: Term) {
   }
 }
 
-// An RDF/JS term as a term of a Traqula AST
-function termToAst(term: Term) {
-  if (term.termType !== TermType.Literal) {
-    return F.termNamed(F.gen(), validIri(term.value));
-  }
-  if (term.language) {
-    return F.termLiteral(F.gen(), term.value, validLanguage(term.language));
-  }
-  if (term.datatype.value === XSD_STRING) {
-    return F.termLiteral(F.gen(), term.value);
-  }
-  return F.termLiteral(
-    F.gen(),
-    term.value,
-    F.termNamed(F.gen(), validIri(term.datatype.value)),
-  );
+function nodeToString(node: QueryNode, name: (variable: string) => string) {
+  return "variable" in node ? `?${name(node.variable)}` : node.constant;
+}
+function toTerm(value: string | Term) {
+  return typeof value === "string" ? rdf.namedNode(value) : value;
 }
 
-const nodeToString = (node: QueryNode, name: (variable: string) => string) =>
-  "variable" in node ? `?${name(node.variable)}` : node.constant;
-const toTerm = (value: string | Term) =>
-  typeof value === "string" ? rdf.namedNode(value) : value;
-
-const predicatePath = (value: string): Path => ({
-  type: PathType.Predicate,
-  iri: value,
-  inverse: false,
-});
+function predicatePath(value: string): Path {
+  return {
+    type: PathType.Predicate,
+    iri: value,
+    inverse: false,
+  };
+}
 // rdf:type/rdfs:subClassOf*, the path sh:targetClass and sh:class rely on
 const TYPE_PATH: Path = {
   type: PathType.Sequence,
@@ -275,20 +262,30 @@ function branchProduct(branches: Branch[], next: (branch: Branch) => Branch[]) {
   );
 }
 
-const emptyBranch = (end: QueryNode): Branch => ({
-  patterns: [],
-  templates: [],
-  end,
-});
+function emptyBranch(end: QueryNode): Branch {
+  return {
+    patterns: [],
+    templates: [],
+    end,
+  };
+}
 
-// VALUES restricting a focus node variable to the given focus nodes, if any
+// VALUES restricting a focus node to the given focus nodes, if any
 function focusNodeRestriction(
-  focus: VariableNode,
+  focus: QueryNode,
   focusNodes?: Term[],
 ): Fragment[] {
   if (!focusNodes) return [];
   const values = focusNodes.map(termToString).join(" ");
   return [(name) => `VALUES ${nodeToString(focus, name)} { ${values} }`];
+}
+
+// A branch of a focus node restricted to the given focus nodes, if any
+function restrictedBranch(focus: QueryNode, focusNodes?: Term[]): Branch {
+  return {
+    ...emptyBranch(focus),
+    patterns: focusNodeRestriction(focus, focusNodes),
+  };
 }
 
 // The focus nodes as terms. Blank nodes aren't allowed in VALUES.
@@ -305,89 +302,21 @@ function toFocusNodes(focusNodes?: (string | Term)[]) {
 
 // The target of a shape without a target: every resource, i.e. every node
 // with a type
-const allResourcesTarget: CreateTarget = (focus) => ({
-  select: [
-    (name) =>
-      `${nodeToString(focus, name)} ${pathToString(predicatePath(PREFIXES.rdf + "type"))} [] .`,
-  ],
-});
-
-// Traqula's guards, narrowing to its node types instead of to just their type
-// and subType
-const isTermVariable = (node: object): node is TermVariable =>
-  F.isTermVariable(node);
-const isTermBlank = (node: object): node is TermBlank => F.isTermBlank(node);
-const isPatternValues = (node: object): node is PatternValues =>
-  F.isPatternValues(node);
-const isTermIriPrefixed = (node: object): node is TermIriPrefixed =>
-  F.isTermNamedPrefixed(node);
-
-// Copies a Traqula AST, replacing the nodes replace returns a node for
-function transformAst(astNode, replace: (astNode) => unknown) {
-  if (Array.isArray(astNode)) {
-    return astNode.map((item) => transformAst(item, replace));
-  }
-  if (!astNode || typeof astNode !== "object") return astNode;
-  const replacement = replace(astNode);
-  if (replacement !== undefined) return replacement;
-  return Object.fromEntries(
-    Object.entries(astNode).map(([key, value]) => [
-      key,
-      transformAst(value, replace),
-    ]),
-  );
-}
-
-// Renames the variables, and blank nodes, which act as variables, in a
-// Traqula AST
-function renameVariables(ast, rename: (variable: string) => string) {
-  let anonymous = 0;
-  const replace = (astNode) => {
-    if (isTermVariable(astNode)) {
-      return F.termVariable(rename(astNode.value), astNode.loc);
-    }
-    if (isTermBlank(astNode)) {
-      const label = astNode.label ?? `anonymous_${++anonymous}`;
-      return F.termVariable(rename(`_:${label}`), astNode.loc);
-    }
-    // The rows of VALUES are keyed by variable name, e.g. { x: <a> }
-    if (isPatternValues(astNode)) {
-      return F.patternValues(
-        transformAst(astNode.variables, replace),
-        astNode.values.map((row) =>
-          Object.fromEntries(
-            Object.entries(row).map(([key, value]) => [rename(key), value]),
-          ),
-        ),
-        astNode.loc,
-      );
-    }
-    return undefined;
+function allResourcesTarget(focus: QueryNode): Target {
+  return {
+    select: [
+      (name) =>
+        `${nodeToString(focus, name)} ${pathToString(predicatePath(PREFIXES.rdf + "type"))} [] .`,
+    ],
   };
-  return transformAst(ast, replace);
-}
-
-// Replaces prefixed names by full IRIs: a subquery can't declare prefixes
-function expandPrefixes(ast, prefixes: Record<string, string>) {
-  return transformAst(ast, (astNode) => {
-    if (isTermIriPrefixed(astNode)) {
-      if (!(astNode.prefix in prefixes)) {
-        throw new Error(`Undeclared prefix ${astNode.prefix}:`);
-      }
-      return F.termNamed(astNode.loc, prefixes[astNode.prefix] + astNode.value);
-    }
-    return undefined;
-  });
 }
 
 class SparqlGenerator {
   shapes;
-  maxDepth: number;
   variableCount = 0;
 
-  constructor(shapes, maxDepth = 10) {
+  constructor(shapes) {
     this.shapes = shapes;
-    this.maxDepth = maxDepth;
   }
 
   // A new variable, named after the hint so the generated query stays
@@ -411,18 +340,6 @@ class SparqlGenerator {
     );
   }
 
-  getListItems(list) {
-    const items = [];
-    let listNode = list;
-    while (listNode && listNode.value !== PREFIXES.rdf + "nil") {
-      const [first] = this.getObjects(listNode, PREFIXES.rdf + "first");
-      if (!first) throw new Error(`${listNode.value} is not an RDF list`);
-      items.push(first);
-      [listNode] = this.getObjects(listNode, PREFIXES.rdf + "rest");
-    }
-    return items;
-  }
-
   // The path of a sh:path
   parseShaclPath(shaclPath): Path {
     if (
@@ -434,7 +351,7 @@ class SparqlGenerator {
     if (this.getObjects(shaclPath, PREFIXES.rdf + "first").length) {
       return {
         type: PathType.Sequence,
-        paths: this.getListItems(shaclPath).map((item) =>
+        paths: getListItems(this.shapes, shaclPath).map((item) =>
           this.parseShaclPath(item),
         ),
       };
@@ -448,7 +365,7 @@ class SparqlGenerator {
     if (alternatives) {
       return {
         type: PathType.Alternative,
-        paths: this.getListItems(alternatives).map((item) =>
+        paths: getListItems(this.shapes, alternatives).map((item) =>
           this.parseShaclPath(item),
         ),
       };
@@ -545,14 +462,14 @@ class SparqlGenerator {
       )[0];
     }
     const target = end ?? this.createVariable(iris[0]);
-    const property = this.createVariable("predicate");
+    const predicate = this.createVariable("predicate");
     const values = iris.map(iriToString).join(" ");
     const pattern = inverse
-      ? triplePattern(target, property, start)
-      : triplePattern(start, property, target);
+      ? triplePattern(target, predicate, start)
+      : triplePattern(start, predicate, target);
     return {
       patterns: [
-        (name) => `VALUES ${nodeToString(property, name)} { ${values} }`,
+        (name) => `VALUES ${nodeToString(predicate, name)} { ${values} }`,
         pattern,
       ],
       templates: [pattern],
@@ -612,16 +529,23 @@ class SparqlGenerator {
 
   /*
    * The branches retrieving the data to validate the focus nodes against a
-   * shape. visited holds the shapes being followed, to stop at cycles.
+   * shape. visited holds the shapes being followed. Throws for a shape nested
+   * deeper than MAX_SHAPE_DEPTH, or one that refers back to itself: their data
+   * can't be retrieved completely, and validating on part of it would give
+   * wrong results. The depth is limited because the number of branches can
+   * multiply with each nested shape, so the query can grow very fast.
    */
   getShapeBranches(shape, focus: QueryNode, visited: string[]): Branch[] {
-    const key = `${shape.termType}:${shape.value}`;
-    if (visited.includes(key)) return [];
-    if (visited.length >= this.maxDepth) {
-      console.warn(
-        `Not retrieving the data of ${shape.value}: it is nested deeper than ${this.maxDepth} shapes`,
+    if (visited.length >= env.MAX_SHAPE_DEPTH) {
+      throw new Error(
+        `${shape.value} is nested deeper than ${env.MAX_SHAPE_DEPTH} shapes (MAX_SHAPE_DEPTH), so its data can't be retrieved`,
       );
-      return [];
+    }
+    const key = `${shape.termType}:${shape.value}`;
+    if (visited.includes(key)) {
+      throw new Error(
+        `${shape.value} refers to itself, so its data can't be retrieved`,
+      );
     }
     const followed = [...visited, key];
 
@@ -649,15 +573,15 @@ class SparqlGenerator {
   }
 
   // The data the constraints on the value nodes of a shape need
-  getValueNodeBranches(shape, value: QueryNode, followed: string[]): Branch[] {
+  getValueNodeBranches(shape, value: QueryNode, visited: string[]): Branch[] {
     const branches = [];
     if (this.getObjects(shape, PREFIXES.sh + "class").length) {
       branches.push(...this.getPathBranches(TYPE_PATH, value));
     }
     if (this.hasTrueValue(shape, PREFIXES.sh + "closed")) {
-      const property = this.createVariable("property");
+      const predicate = this.createVariable("predicate");
       const object = this.createVariable("object");
-      const pattern = triplePattern(value, property, object);
+      const pattern = triplePattern(value, predicate, object);
       branches.push({ patterns: [pattern], templates: [pattern], end: object });
     }
     const nestedShapes = [
@@ -666,12 +590,12 @@ class SparqlGenerator {
       ...this.getObjects(shape, PREFIXES.sh + "qualifiedValueShape"),
       ...LOGICAL_LIST_PREDICATES.flatMap((logical) =>
         this.getObjects(shape, PREFIXES.sh + logical).flatMap((list) =>
-          this.getListItems(list),
+          getListItems(this.shapes, list),
         ),
       ),
     ];
     for (const nestedShape of nestedShapes) {
-      branches.push(...this.getShapeBranches(nestedShape, value, followed));
+      branches.push(...this.getShapeBranches(nestedShape, value, visited));
     }
     return branches;
   }
@@ -680,8 +604,8 @@ class SparqlGenerator {
   // property of the focus node
   getPairBranches(shape, focus: QueryNode): Branch[] {
     return PAIR_PREDICATES.flatMap((pair) =>
-      this.getObjects(shape, PREFIXES.sh + pair).flatMap((property) =>
-        this.getPathBranches(predicatePath(property.value), focus),
+      this.getObjects(shape, PREFIXES.sh + pair).flatMap((predicate) =>
+        this.getPathBranches(predicatePath(predicate.value), focus),
       ),
     );
   }
@@ -739,11 +663,11 @@ class SparqlGenerator {
     const subjectsOf = this.getObjects(
       shape,
       PREFIXES.sh + "targetSubjectsOf",
-    ).map((property) => predicatePath(property.value));
+    ).map((predicate) => predicatePath(predicate.value));
     const objectsOf = this.getObjects(
       shape,
       PREFIXES.sh + "targetObjectsOf",
-    ).map((property) => invertPath(predicatePath(property.value)));
+    ).map((predicate) => invertPath(predicatePath(predicate.value)));
     return [...subjectsOf, ...objectsOf].map((path) => (focus, focusNodes) => ({
       select: [
         (name) => {
@@ -757,98 +681,74 @@ class SparqlGenerator {
     }));
   }
 
-  // SPARQL-based targets with a sh:select
-  getSparqlTargets(shape): CreateTarget[] {
+  // The SPARQL-based targets of a shape with a sh:select, whose query is split
+  // in its PREFIX declarations and the SELECT after them
+  getSelectQueries(shape) {
     return this.getObjects(shape, PREFIXES.sh + "target").flatMap((target) => {
-      const [select] = this.getObjects(target, PREFIXES.sh + "select");
-      if (!select) return [];
-      const createTarget: CreateTarget = (focus, focusNodes) =>
-        this.getSparqlTarget(target, select.value, focus, focusNodes);
-      return [createTarget];
+      const [query] = this.getObjects(target, PREFIXES.sh + "select");
+      if (!query) return [];
+      const [prologue] = query.value.match(PROLOGUE);
+      const select: string = query.value.slice(prologue.length);
+      const prefixes: string[] = prologue.match(PREFIX_DECLARATION) ?? [];
+      return [{ target, prefixes, select }];
     });
   }
 
   /*
    * A SPARQL-based target selects its focus nodes with a subquery, restricted
-   * to the given focus nodes as well.
+   * to the given focus nodes as well. Its query is inserted as text: it only
+   * selects ?this, so its other variables can't clash with those of the query
+   * around it. A line break ends a comment on its last line.
    */
-  getSparqlTarget(
-    target,
-    select: string,
-    focus: VariableNode,
-    focusNodes?: Term[],
-  ): Target {
-    // sh:select holds a SELECT query
-    const parsed = this.parseQuery(target, select) as QuerySelect;
-    const ids = new Map<string, string>();
-    const query = renameVariables(parsed, (variable) => {
-      if (variable === THIS_VARIABLE) return focus.variable;
-      if (!ids.has(variable)) {
-        ids.set(variable, this.createVariable(variable).variable);
-      }
-      return ids.get(variable);
-    });
-    const where = query.where.patterns;
-    if (focusNodes) {
-      const values = F.patternValues(
-        [F.termVariable(focus.variable, F.gen())],
-        focusNodes.map((term) => ({ [focus.variable]: termToAst(term) })),
-        F.gen(),
-      );
-      query.where = F.patternGroup([values, ...where], query.where.loc);
-    }
-    return {
-      select: [
-        (name) =>
-          `{\n  ${generator.generate(renameVariables(query, name)).replace(/\n/g, "\n  ")}\n}`,
-      ],
-    };
+  getSparqlTargets(shape): CreateTarget[] {
+    return this.getSelectQueries(shape).map(
+      ({ select }) =>
+        (focus, focusNodes) => ({
+          select: [
+            (name) => {
+              const values = focusNodeRestriction(focus, focusNodes).map(
+                (pattern) => pattern(name),
+              );
+              const query = select.replace(SELECT_THIS, (start) =>
+                [start, ...values].join(" "),
+              );
+              return `{\n${query}\n}`;
+            },
+          ],
+        }),
+    );
   }
 
-  // The prefixes declared for a SPARQL-based target (sh:prefixes/sh:declare)
-  /*
-   * Parses the query of a SPARQL-based target or rule, with the prefixes it
-   * declares in sh:prefixes and in the query itself expanded to full IRIs
-   */
-  parseQuery(node: Term, queryString: string) {
-    const prefixes = this.getPrefixes(node);
-    const parsed = parser.parse(queryString, { prefixes }) as
-      QuerySelect | QueryConstruct;
-    for (const declaration of parsed.context) {
-      if (F.isContextDefinitionPrefix(declaration)) {
-        prefixes[declaration.key] = declaration.value.value;
-      }
-    }
-    return expandPrefixes({ ...parsed, context: [] }, prefixes);
-  }
-
-  // The prefixes declared for a SPARQL-based target or rule
-  // (sh:prefixes/sh:declare)
-  getPrefixes(node: Term) {
-    const prefixes: Record<string, string> = {};
-    const prefixLists = this.getObjects(node, PREFIXES.sh + "prefixes");
-    for (const declarations of prefixLists) {
-      const declared = this.getObjects(declarations, PREFIXES.sh + "declare");
-      for (const declaration of declared) {
+  // The PREFIX declarations of the sh:prefixes of a SPARQL-based target or a
+  // SPARQL rule (sh:prefixes/sh:declare)
+  getDeclaredPrefixes(target): string[] {
+    return this.getObjects(target, PREFIXES.sh + "prefixes")
+      .flatMap((list) => this.getObjects(list, PREFIXES.sh + "declare"))
+      .flatMap((declaration) => {
         const [prefix] = this.getObjects(declaration, PREFIXES.sh + "prefix");
         const [namespace] = this.getObjects(
           declaration,
           PREFIXES.sh + "namespace",
         );
-        if (prefix && namespace) prefixes[prefix.value] = namespace.value;
-      }
-    }
-    return prefixes;
+        if (!prefix || !namespace) return [];
+        return [`PREFIX ${prefix.value}: ${iriToString(namespace.value)}`];
+      });
   }
 
-  // A focus node variable restricted to the focus nodes, if any
-  getRestrictedFocus(focusNodes?: Term[]) {
-    const focus = this.createVariable(THIS_VARIABLE);
-    const restricted: Branch = {
-      ...emptyBranch(focus),
-      patterns: focusNodeRestriction(focus, focusNodes),
-    };
-    return { focus, restricted };
+  // The PREFIX declarations of the query for the focus nodes of a shape. They
+  // are at the start of the query, since a subquery can't declare prefixes, so
+  // the targets of a shape share them: whoever writes the targets makes sure
+  // their prefixes don't clash.
+  getPrologue(shape) {
+    const declarations = this.getSelectQueries(shape).flatMap(
+      ({ target, prefixes }) => [
+        ...this.getDeclaredPrefixes(target),
+        ...prefixes.map((prefix) => prefix.replace(/\s+/g, " ")),
+      ],
+    );
+    return [...new Set(declarations)]
+      .map((declaration) => `${declaration}\n`)
+      .join("");
   }
 
   // The branches retrieving the data to validate the focus nodes against the
@@ -860,7 +760,8 @@ class SparqlGenerator {
     }
     const branches = [];
     for (const shape of options.shapes.map(toTerm)) {
-      const { focus, restricted } = this.getRestrictedFocus(focusNodes);
+      const focus = this.createVariable(THIS_VARIABLE);
+      const restricted = restrictedBranch(focus, focusNodes);
       for (const branch of this.getShapeBranches(shape, focus, [])) {
         branches.push(joinBranches(restricted, branch));
       }
@@ -868,39 +769,36 @@ class SparqlGenerator {
     return branches.filter((branch) => branch.templates.length);
   }
 
-  // The targets of a shape, each with its own focus node variable restricted
-  // to the focus nodes. A shape without a target applies to the given focus
+  // The targets of a shape. A shape without a target applies to the given focus
   // nodes, or else to every resource.
-  getFocusTargets(shape, focusNodes?: Term[]) {
+  getFocusTargets(shape, focusNodes?: Term[]): Target[] {
     const targets = this.getTargets(shape);
     if (!targets.length) {
       targets.push(focusNodes ? () => ({ select: [] }) : allResourcesTarget);
     }
-    return targets.map((createTarget) => {
-      const { focus, restricted } = this.getRestrictedFocus(focusNodes);
-      return { focus, restricted, target: createTarget(focus, focusNodes) };
-    });
+    return targets.map((createTarget) => createTarget(THIS, focusNodes));
   }
 
   // A branch per target of the shape, binding the focus nodes it selects to
   // ?focusNode
   getFocusNodeBranches(shape, options: FocusNodeQueryOptions): Branch[] {
     const focusNodes = toFocusNodes(options.focusNodes);
-    const focusTargets = this.getFocusTargets(shape, focusNodes);
-    return focusTargets.map(({ focus, restricted, target }) => ({
+    const restricted = restrictedBranch(THIS, focusNodes);
+    return this.getFocusTargets(shape, focusNodes).map((target) => ({
       ...restricted,
       patterns: [
         ...restricted.patterns,
         ...target.select,
-        (name) => `BIND(${nodeToString(focus, name)} AS ?focusNode)`,
+        (name) => `BIND(${nodeToString(THIS, name)} AS ?focusNode)`,
       ],
     }));
   }
 
   /*
    * The CONSTRUCT queries of the SPARQL rules of the shapes
-   * (sh:rule [ a sh:SPARQLRule ; sh:construct … ]), with $this bound to each
-   * of the focus nodes
+   * (sh:rule [ a sh:SPARQLRule ; sh:construct … ]), with $this replaced by
+   * each of the focus nodes and the prefixes of sh:prefixes declared before
+   * the query
    */
   getRuleQueries(options: SparqlGenerationOptions): string[] {
     const focusNodes = toFocusNodes(options.focusNodes) ?? [];
@@ -918,14 +816,14 @@ class SparqlGenerator {
             `SPARQL rule ${rule.value} has a sh:condition, which is not supported`,
           );
         }
-        const query = this.parseQuery(rule, construct.value);
+        const prologue = this.getDeclaredPrefixes(rule)
+          .map((declaration) => `${declaration}\n`)
+          .join("");
         for (const focusNode of focusNodes) {
-          const bound = transformAst(query, (astNode) =>
-            isTermVariable(astNode) && astNode.value === THIS_VARIABLE
-              ? termToAst(focusNode)
-              : undefined,
+          const bound = construct.value.replace(THIS_REFERENCE, () =>
+            termToString(focusNode),
           );
-          queries.push(generator.generate(bound));
+          queries.push(prologue + bound);
         }
       }
     }
@@ -936,37 +834,48 @@ class SparqlGenerator {
 // Each branch gets its own variables, numbered in order of appearance
 function renderBranch(branch: Branch, next: () => number) {
   const names = new Map<string, string>();
-  const name = (variable: string) => {
+  function name(variable: string) {
     if (!names.has(variable)) {
       names.set(variable, `${variable.replace(/_\d+$/, "")}_${next()}`);
     }
     return names.get(variable);
-  };
+  }
   const patterns = branch.patterns.map((pattern) => pattern(name));
   const templates = branch.templates.map((template) => template(name));
   return { patterns, templates };
 }
 
-// Branches only differing in their variables select or retrieve the same, e.g.
-// the types of the value nodes of sh:or ( [ sh:class A ] [ sh:class B ] )
-function renderDistinctBranches(branches: Branch[]) {
-  const distinctBranches = new Map<string, Branch>();
-  for (const branch of branches) {
-    let local = 0;
-    const { patterns } = renderBranch(branch, () => ++local);
-    const key = patterns.join("\n");
-    if (!distinctBranches.has(key)) distinctBranches.set(key, branch);
-  }
+// Branches are equal when they search for the same patterns and construct the
+// same templates, whatever the numbers of their variables. Patterns and
+// templates are functions, so their text is compared, with the variables of
+// each branch numbered from 1.
+function branchKey(branch: Branch) {
   let count = 0;
-  return [...distinctBranches.values()].map((branch) =>
-    renderBranch(branch, () => ++count),
-  );
+  return JSON.stringify(renderBranch(branch, () => ++count));
+}
+
+// Leaves out equal branches, e.g. the types of the value nodes of
+// sh:or ( [ sh:class A ] [ sh:class B ] ). The variables are numbered across
+// all branches, so no two branches share a variable.
+function renderDistinctBranches(branches: Branch[]) {
+  const rendered = new Map<string, ReturnType<typeof renderBranch>>();
+  let count = 0;
+  for (const branch of branches) {
+    const key = branchKey(branch);
+    if (!rendered.has(key)) {
+      rendered.set(
+        key,
+        renderBranch(branch, () => ++count),
+      );
+    }
+  }
+  return [...rendered.values()];
 }
 
 // The UNION of the patterns of the rendered branches
 function renderUnion(rendered: { patterns: string[] }[], graph?: string) {
+  const indentation = graph ? "      " : "    ";
   const unions = rendered.map(({ patterns }) => {
-    const indentation = graph ? "      " : "    ";
     const body = patterns
       .map(
         (pattern) => indentation + pattern.replace(/\n/g, `\n${indentation}`),
@@ -988,7 +897,7 @@ export function generateConstructQuery(
   shapes,
   options: SparqlGenerationOptions,
 ) {
-  const sparqlGenerator = new SparqlGenerator(shapes, options.maxDepth);
+  const sparqlGenerator = new SparqlGenerator(shapes);
   const branches = sparqlGenerator.getDataBranches(options);
   if (!branches.length) return undefined;
 
@@ -1005,7 +914,7 @@ ${renderUnion(rendered, options.graph)}
 
 /*
  * Generates the CONSTRUCT queries of the SPARQL rules of the given shapes, with
- * $this bound to each of the focus nodes. Run on the store, they construct the
+ * $this replaced by each of the focus nodes. Run on the store, they construct the
  * triples to add to the data before validation, e.g. to repair data the shapes
  * would otherwise reject. The graph option doesn't apply: a rule's query
  * determines the graphs it reads from.
@@ -1014,8 +923,40 @@ export function generateRuleQueries(
   shapes: DatasetCore,
   options: SparqlGenerationOptions,
 ) {
-  const sparqlGenerator = new SparqlGenerator(shapes, options.maxDepth);
+  const sparqlGenerator = new SparqlGenerator(shapes);
   return sparqlGenerator.getRuleQueries(options);
+}
+
+/*
+ * Checks that the data of each named shape can be retrieved completely: none
+ * is nested deeper than MAX_SHAPE_DEPTH or refers back to itself. A shape
+ * whose data is only partly retrieved would be validated on part of the data,
+ * so this is checked when the shapes are loaded. Every IRI subject is checked,
+ * since a rule can link to a validation shape without a type; the blank node
+ * shapes are checked through the named shapes that refer to them. The
+ * description names the shapes in the error, e.g. "Rules".
+ */
+export function checkShapeNesting(shapes: DatasetCore, description: string) {
+  const namedShapes = rdf.termSet();
+  const quads = shapes.match();
+  for (const { subject } of quads) {
+    if (subject.termType === TermType.NamedNode) namedShapes.add(subject);
+  }
+  const failures = [];
+  for (const shape of namedShapes) {
+    const sparqlGenerator = new SparqlGenerator(shapes);
+    const focus = sparqlGenerator.createVariable("focus");
+    try {
+      sparqlGenerator.getShapeBranches(shape, focus, []);
+    } catch (error) {
+      failures.push(`${shape.value}: ${(error as Error).message}`);
+    }
+  }
+  if (failures.length) {
+    throw new Error(
+      `${description} can't be retrieved completely: ${failures.join(", ")}`,
+    );
+  }
 }
 
 /*
@@ -1030,9 +971,10 @@ export function generateFocusNodeQuery(
   options: FocusNodeQueryOptions,
 ) {
   const sparqlGenerator = new SparqlGenerator(shapes);
-  const branches = sparqlGenerator.getFocusNodeBranches(toTerm(shape), options);
+  const shapeTerm = toTerm(shape);
+  const branches = sparqlGenerator.getFocusNodeBranches(shapeTerm, options);
 
-  return `SELECT DISTINCT ?focusNode WHERE {
+  return `${sparqlGenerator.getPrologue(shapeTerm)}SELECT DISTINCT ?focusNode WHERE {
 ${renderUnion(renderDistinctBranches(branches), options.graph)}
 }
 ORDER BY ?focusNode

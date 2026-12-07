@@ -21,10 +21,9 @@ export async function resourceExists(uri: string) {
  * a query generated from that shape in the shapes, e.g. the validation shapes
  * or the rules, with the triples the SPARQL rules of the shape (sh:rule)
  * construct on the store, see lib/sparql-generation.ts. The data is always
- * retrieved for
- * a single resource. The query doesn't use the targets of the shape: the rules
- * decide which resources a validation shape validates, and the targets of a
- * rule already selected the resource.
+ * retrieved for a single resource. The query doesn't use the targets of the
+ * shape: the rules decide which resources a validation shape validates, and
+ * the targets of a rule already selected the resource.
  */
 export async function getShapeData(shape, uri: string, shapes: DatasetCore) {
   const options = { shapes: [shape], focusNodes: [uri] };

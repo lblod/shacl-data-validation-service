@@ -6,7 +6,40 @@
 The SHACL data validation service provides functionality to validate data resources against [SHACL](https://www.w3.org/TR/shacl/) node shapes.  Rules, which are SHACL node shapes themselves, decide which resources are validated against which shapes.  This service uses the [shacl-engine](https://github.com/rdf-ext/shacl-engine) to perform the actual validations.
 
 ## Getting started
-TODO
+### How to add the service to your application
+Add the service tho your application's `docker-compose.yml`.  The `/config` volume is where the configuration files will be loaded from, see the [configuration](#configuration) for more info.  The `/share` volume is the service will write its report files.
+
+```yaml
+  shacl-data-validation:
+    image: lblod/shacl-data-validation-service:x.y.z
+    volumes:
+      - ./config/shacl-data-validation:/config
+      - ./data/shacl-validation:/share
+```
+
+Second, configure your application's [delta notifier](https://github.com/mu-semtech/delta-notifier) to forward the appropriate delta messages to this service.  The simplest configuration is to forward all delta messages to the service.  It is advised to enable the `ignoreFromSelf` option to avoid that this service will react to its own validation report insertions.
+
+```js
+// delta notifier configuration
+export default [
+  {
+    match: {
+      subject: {},
+    },
+    callback: {
+      url: "http://shacl-data-validation/delta",
+      method: "POST",
+    },
+    options: {
+      resourceFormat: "v0.0.1",  // Make sure to use this format, v0.0.0-genesis is NOT suported
+      gracePeriod: 10000,
+      ignoreFromSelf: true,  // Not strictly necessary but decreases the load on the service
+    },
+  },
+];
+```
+
+Consult the delta notifier documentation if you want to limit which delta messages are forwarded to the service.  Be aware that is may interact with the service's configuration in unexpected ways.
 
 ## Configuration
 This service is configured with a set of rules and a set of SHACL node shapes used in the actual data validation.

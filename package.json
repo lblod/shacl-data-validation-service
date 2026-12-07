@@ -1,7 +1,7 @@
 {
   "name": "shacl-data-validation-service",
   "version": "0.0.0",
-  "description": "TODO",
+  "description": "A service to validate resources using SHACL shapes.",
   "license": "MIT",
   "author": "info@redpencil.io",
   "type": "module",

@@ -132,6 +132,35 @@ ext:hasLabel a sh:PropertyShape ;
 
 For more information on defining SHACL node shapes see the [SHACL](https://www.w3.org/TR/shacl/) recommendation or the example files in the configuration folder.
 
+### SPARQL rules
+A rule or a validation shape can add triples to the data of a resource before the resource is checked against it, with [SPARQL rules](https://www.w3.org/TR/shacl-af/#SPARQLRule).  This works around data that would otherwise fail a validation, for example an organization with an `rdfs:label` but no `skos:prefLabel`.  The following SPARQL rule, added to `ext:organizationShape` from above, constructs a Dutch `skos:prefLabel` from the `rdfs:label`, so the organization passes `ext:hasLabel`.
+
+```ttl
+ext:organizationShape a sh:NodeShape ;
+  sh:property ext:hasLabel ;
+  sh:rule [
+    a sh:SPARQLRule ;
+    sh:construct """
+      PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+      PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+      CONSTRUCT { $this skos:prefLabel ?prefLabel . }
+      WHERE {
+        $this rdfs:label ?label .
+        FILTER NOT EXISTS { $this skos:prefLabel ?existing . }
+        BIND(STRLANG(STR(?label), "nl") AS ?prefLabel)
+      }"""
+  ] .
+```
+
+The service runs the `sh:construct` query of each `sh:rule` of the rule or validation shape on the store, with `$this` (or `?this`) replaced by the IRI of the resource, and adds the triples it constructs to the data the resource is checked against that shape on.  Only the SPARQL rules of that shape run.  For a rule, the constructed triples count towards whether the rule applies, but the rule's targets select resources on the store's data, without them.
+
+When writing a SPARQL rule:
+- `$this` is replaced as text, so don't use it in a `SELECT` list, as the variable of `BIND … AS`, or in a string or a comment.
+- Declare prefixes with `PREFIX` in the query or with `sh:prefixes`, and make sure they don't clash.
+- Each rule runs on the store's data: it doesn't see the triples other rules construct, and `sh:order` has no effect.
+- The data of a node that is only linked through a constructed triple is not retrieved.
+- `sh:condition` is not supported (validating against such a shape gives an error), and triple rules (`sh:TripleRule`) are ignored.
+
 ### Environment variables.
 
 |Name               |Description                                                                                                         |Default value|
@@ -156,26 +185,6 @@ The queries run through sudo, bypassing the authorization of mu-authorization, a
 SPARQL-based constraints (`sh:sparql`) and SPARQL-based targets without a `sh:select` are not supported.
 
 `sh:deactivated` is not supported: to stop using a rule, remove it or comment it out. A deactivated rule conforms, so it would apply to every resource its targets select.
-
-#### SPARQL rules
-A validation shape can add triples to the data of a resource with [SPARQL rules](https://www.w3.org/TR/shacl-af/#SPARQLRule), for example to repair a link with a fragment that the shape would otherwise reject.  `generateRuleQueries` replaces `$this` and `?this` in the `sh:construct` query of each `sh:rule` of the shape with the IRI of the resource, and declares the prefixes of its `sh:prefixes` before the query.  These queries run on the store, through sudo like the other queries, and the triples they construct are added to the data before the resource is validated against that shape.  Only the SPARQL rules of the validation shape being validated run.  A rule can have SPARQL rules as well: the triples they construct are added to the data a resource is checked against the rule on, so they count towards whether the rule applies.  The targets of the rule select resources on the store's data, without the constructed triples.
-
-```ttl
-ext:documentShape a sh:NodeShape ;
-  sh:property ext:hasSource ;
-  sh:rule [
-    a sh:SPARQLRule ;
-    sh:construct """
-      PREFIX ext: <http://mu.semte.ch/vocabularies/ext/>
-      CONSTRUCT { $this ext:source ?source . }
-      WHERE {
-        $this ext:link ?link .
-        BIND(IRI(REPLACE(STR(?link), "#.*$", "")) AS ?source)
-      }"""
-  ] .
-```
-
-Each rule runs on the store's data, so a rule doesn't see the triples other rules construct and `sh:order` has no effect.  The data query follows the property paths over the store's data as well: the data of a node that is only linked through a constructed triple is not retrieved.  The query is changed as text, so don't use `$this` in a `SELECT` list, as the variable of `BIND … AS`, or in a string or a comment, and make sure the prefixes of `sh:prefixes` and the query's own `PREFIX` declarations don't clash.  Rules with a `sh:condition` are not supported, validating against such a shape gives an error, and triple rules (`sh:TripleRule`) are ignored.
 
 ### Rule selection
 A rule applies to a resource when its targets select the resource and the resource conforms to the rule.  `generateFocusNodeQuery` (see [lib/sparql-generation.ts](lib/sparql-generation.ts)) generates a SELECT query from the [target declarations](https://www.w3.org/TR/shacl/#targets) of a rule.  Each target becomes a graph pattern binding `?focusNode`, and the patterns of the targets are the branches of a `UNION`. A rule without targets selects every resource with a type.

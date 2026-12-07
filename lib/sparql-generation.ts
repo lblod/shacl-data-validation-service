@@ -888,9 +888,9 @@ export function checkShapeNesting(shapes: DatasetCore, description: string) {
     if (subject.termType === TermType.NamedNode) namedShapes.add(subject);
   }
   const failures = [];
+  const sparqlGenerator = new SparqlGenerator(shapes);
+  const focus = sparqlGenerator.createVariable("focus");
   for (const shape of namedShapes) {
-    const sparqlGenerator = new SparqlGenerator(shapes);
-    const focus = sparqlGenerator.createVariable("focus");
     try {
       sparqlGenerator.getShapeBranches(shape, focus, []);
     } catch (error) {

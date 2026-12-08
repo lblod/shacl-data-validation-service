@@ -1,4 +1,4 @@
-import { querySudo as query } from "@lblod/mu-auth-sudo";
+import { queryWithSleep } from "../util/query";
 import type { DatasetCore, Term } from "@rdfjs/types";
 import rdf from "rdf-ext";
 import { PREFIXES, VALIDATION_SHAPE_PREDICATE } from "../constants";
@@ -116,7 +116,9 @@ export async function selectedFocusNodes(
   rule: string | Term,
   options: FocusNodeQueryOptions,
 ): Promise<Set<string>> {
-  const result = await query(generateFocusNodeQuery(RULES, rule, options));
+  const result = await queryWithSleep(
+    generateFocusNodeQuery(RULES, rule, options),
+  );
   // The query selects distinct IRIs, in order
   const uris = (result?.results?.bindings ?? []).map(
     ({ focusNode }) => focusNode.value,

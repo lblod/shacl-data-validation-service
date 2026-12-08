@@ -27,15 +27,17 @@ export async function resourceExists(uri: string) {
  */
 export async function getShapeData(shape, uri: string, shapes: DatasetCore) {
   const options = { shapes: [shape], focusNodes: [uri] };
-  const queries = [
-    generateConstructQuery(shapes, options),
-    ...generateRuleQueries(shapes, options),
-  ].filter((generated): generated is string => Boolean(generated));
+  // No query for a shape without paths to retrieve the data along
+  const constructQuery = generateConstructQuery(shapes, options);
+  const ruleQueries = generateRuleQueries(shapes, options);
+  const queries = constructQuery
+    ? [constructQuery, ...ruleQueries]
+    : ruleQueries;
 
   const data = rdf.dataset();
   // In series, like the validation of the shapes
-  for (const constructQuery of queries) {
-    const result = await query(constructQuery);
+  for (const generated of queries) {
+    const result = await query(generated);
     data.addAll(toDataset(result?.results?.bindings ?? []));
   }
   return data;

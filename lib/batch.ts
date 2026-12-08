@@ -16,8 +16,9 @@ export async function validateTargetedResources(
   for (const rule of rules) {
     for (let offset = 0; ; offset += batchSize) {
       const page = await selectedFocusNodes(rule, { limit: batchSize, offset });
-      const unhandled = page.filter((uri) => !handled.has(uri));
-      for (const uri of unhandled) {
+      for (const uri of page) {
+        // A resource several rules target is handled once per run
+        if (handled.has(uri)) continue;
         handled.add(uri);
         // A failing resource doesn't stop the run
         try {
@@ -30,7 +31,7 @@ export async function validateTargetedResources(
         }
       }
       // A shorter page is the last one
-      if (page.length < batchSize) break;
+      if (page.size < batchSize) break;
     }
   }
   return handled.size;

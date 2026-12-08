@@ -112,19 +112,21 @@ async function conformsToRule(rule, uri: string) {
 }
 
 /*
- * The resources the targets of a rule select in the store, at most limit of
- * them, without checking whether they conform to the rule. The selection is
- * ordered, so offset selects the next ones.
+ * The distinct resources the targets of a rule select in the store, at most
+ * limit of them, without checking whether they conform to the rule. The
+ * selection is ordered, so offset selects the next ones.
  */
 export async function selectedFocusNodes(
   rule: string | Term,
   options: FocusNodeQueryOptions,
-): Promise<string[]> {
+): Promise<Set<string>> {
   const result = await query(generateFocusNodeQuery(RULES, rule, options));
-  // A target can select literals, which aren't resources to validate
-  return (result?.results?.bindings ?? [])
+  // A target can select literals, which aren't resources to validate. The
+  // query selects distinct focus nodes, in order.
+  const uris = (result?.results?.bindings ?? [])
     .filter(({ focusNode }) => focusNode?.type === BindingType.Uri)
     .map(({ focusNode }) => focusNode.value);
+  return new Set(uris);
 }
 
 /*

@@ -10,6 +10,12 @@ export const QUEUE_POLL_INTERVAL = envvar
   .default(100)
   .asIntPositive();
 
+// How many levels deep shapes can be nested
+export const MAX_SHAPE_DEPTH = envvar
+  .get("MAX_SHAPE_DEPTH")
+  .default(10)
+  .asIntPositive();
+
 // Whether reports also hold a result for each passed validation, with severity
 // shn:Debug, and resources that conform get a report too
 export const REPORT_DEBUG_RESULTS = envvar

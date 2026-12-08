@@ -2,7 +2,7 @@ import type { DatasetCore } from "@rdfjs/types";
 import rdf from "rdf-ext";
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { initRules, rulesForResource } from "../lib/rules";
-import { generateRuleQueries } from "../lib/sparql-generation";
+import { generateSparqlRuleQueries } from "../lib/sparql-generation";
 import { validateResource } from "../lib/validation";
 import { initValidationShapes } from "../lib/validation-shapes";
 import { readFile } from "../util/config";
@@ -30,7 +30,7 @@ describe("SPARQL rules", () => {
   });
 
   test("bind $this to the focus node", async () => {
-    const queries = generateRuleQueries(shapes, {
+    const queries = generateSparqlRuleQueries(shapes, {
       shapes: [ex("DocumentShape")],
       focusNodes: [ex("document")],
     });
@@ -60,7 +60,7 @@ describe("SPARQL rules", () => {
     ]);
   });
 
-  test("leave the data as is for a shape without rules", async () => {
+  test("leave the data as is for a shape without SPARQL rules", async () => {
     expect(await conformance("draft")).toEqual([[ex("DraftShape"), false]]);
   });
 

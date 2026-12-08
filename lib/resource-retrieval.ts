@@ -5,7 +5,7 @@ import rdf from "rdf-ext";
 import { toDataset } from "../util/rdf-ext-helpers";
 import {
   generateConstructQuery,
-  generateRuleQueries,
+  generateSparqlRuleQueries,
 } from "./sparql-generation";
 
 export async function resourceExists(uri: string) {
@@ -29,10 +29,10 @@ export async function getShapeData(shape, uri: string, shapes: DatasetCore) {
   const options = { shapes: [shape], focusNodes: [uri] };
   // No query for a shape without paths to retrieve the data along
   const constructQuery = generateConstructQuery(shapes, options);
-  const ruleQueries = generateRuleQueries(shapes, options);
+  const sparqlRuleQueries = generateSparqlRuleQueries(shapes, options);
   const queries = constructQuery
-    ? [constructQuery, ...ruleQueries]
-    : ruleQueries;
+    ? [constructQuery, ...sparqlRuleQueries]
+    : sparqlRuleQueries;
 
   const data = rdf.dataset();
   // In series, like the validation of the shapes

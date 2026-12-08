@@ -158,9 +158,9 @@ When writing a SPARQL rule:
 - The replacement of `$this` and `?this` is done as text, everywhere in the query.  So use them only where an IRI can stand.  They can be used in the `CONSTRUCT` template, in the patterns of `WHERE`, and in `FILTER` and `BIND` expressions such as `STR($this)`.  They can't be used in the `SELECT` list of a subquery, after `AS`, in `VALUES` or in `GROUP BY`.  Other variables can have any name: each SPARQL rule runs as a separate query.
 - Declare prefixes with `PREFIX` in the query, or with `sh:prefixes` on the `sh:rule` node, like a SPARQL-based target.  Within one SPARQL rule a prefix must have one namespace.  Different SPARQL rules, and the targets, don't have to agree on their prefixes.
 - The query runs through sudo on all graphs, unless it uses `GRAPH` itself.  The triples it constructs are only added to the data of the validation, not to the store.
-- Each SPARQL rule runs on the store's data: it doesn't see the triples other SPARQL rules construct, and `sh:order` has no effect.
+- Each SPARQL rule runs on the store's data: it doesn't see the triples other SPARQL rules construct.
 - The data of a node that is only linked through a constructed triple is not retrieved.
-- `sh:condition` is not supported (validating against such a shape gives an error), `sh:deactivated` is ignored, and triple rules (`sh:TripleRule`) are ignored.
+- Not supported: `sh:condition`, `sh:order`, `sh:deactivated` and triple rules (`sh:TripleRule`).  A shape with a `sh:condition` gives an error when a resource is validated against it; the others aren't checked yet, so don't use them.
 
 ### Environment variables.
 

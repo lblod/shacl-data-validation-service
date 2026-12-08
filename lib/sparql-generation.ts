@@ -806,11 +806,15 @@ class SparqlGenerator {
     for (const shape of options.shapes.map(toTerm)) {
       const rules = this.getObjects(shape, PREFIXES.sh + "rule");
       for (const rule of rules) {
-        // Only SPARQL rules have a sh:construct, not triple rules
+        // TODO: reject the rule features that aren't supported when the shapes
+        // are loaded, as part of the configuration validation: triple rules
+        // (sh:TripleRule), sh:order and sh:deactivated are skipped silently now
         const [construct] = this.getObjects(rule, PREFIXES.sh + "construct");
         if (!construct) continue;
         // Running the rule without its condition would construct triples for
-        // focus nodes it doesn't apply to
+        // focus nodes it doesn't apply to.
+        // TODO: also check this when the shapes are loaded, not only on
+        // validation
         if (this.getObjects(rule, PREFIXES.sh + "condition").length) {
           throw new Error(
             `SPARQL rule ${rule.value} has a sh:condition, which is not supported`,

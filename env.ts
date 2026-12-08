@@ -26,7 +26,7 @@ export const REPORT_DEBUG_RESULTS = envvar
 // The cron expression of the periodic validation of the resources the rules
 // target, e.g. "0 2 * * *". Without it, resources are only validated on delta
 // messages.
-export const CRON_SCHEDULE = envvar.get("CRON_SCHEDULE").asString();
+export const CRON_PATTERN = envvar.get("CRON_PATTERN").asString();
 
 // The number of resources a rule selects at a time for the periodic validation
 export const TARGET_BATCH_SIZE = envvar

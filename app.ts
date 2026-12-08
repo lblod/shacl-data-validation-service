@@ -22,9 +22,9 @@ const subjectQueue = new SubjectQueue(handleResource);
   // The rules link to the validation shapes, which are checked to be loaded
   await initRules();
 
-  if (env.CRON_SCHEDULE) {
+  if (env.CRON_PATTERN) {
     CronJob.from({
-      cronTime: env.CRON_SCHEDULE,
+      cronTime: env.CRON_PATTERN,
       onTick: validateAllTargetedResources,
       // A run that is due while the previous one is busy is skipped
       waitForCompletion: true,
@@ -32,7 +32,7 @@ const subjectQueue = new SubjectQueue(handleResource);
         console.error("\n>> ERROR: Periodic validation failed:", error),
       start: true,
     });
-    logInfo(`Periodic validation scheduled: ${env.CRON_SCHEDULE}`);
+    logInfo(`Periodic validation scheduled: ${env.CRON_PATTERN}`);
   }
 })();
 

@@ -136,7 +136,7 @@ For more information on defining SHACL node shapes see the [SHACL](https://www.w
 
 |Name               |Description                                                                                                         |Default value|
 |-------------------|--------------------------------------------------------------------------------------------------------------------|-------------|
-|CRON_SCHEDULE      |The cron expression of the periodic validation of the resources the rules target, e.g. `0 2 * * *`; unset, there is none|             |
+|CRON_PATTERN       |The cron expression of the periodic validation of the resources the rules target, e.g. `0 2 * * *`; unset, there is none|             |
 |ENABLE_TEST_API    |Whether to enable the endpoints under `/test`, these should only be used for testing and debugging during development|false        |
 |LOGLEVEL           |Level of logging to the console: "silent" or "info"                                                                 |silent       |
 |MAX_REPORTS        |The number of reports to keep.  The oldest reports are removed.                                                     |100          |
@@ -176,7 +176,7 @@ With `REPORT_FORMAT` set to `json-ld`, the reports are written as JSON-LD instea
 With `REPORT_DEBUG_RESULTS` set, the report also has a result for each passed validation, with severity `shn:Debug` (`https://schemas.link/shacl-next#Debug`), which doesn't affect `sh:conforms`.  A report is then written for each validation shape a resource is validated against, also when it conforms.
 
 ### Periodic validation
-A resource is validated when a delta message mentions it, and, with `CRON_SCHEDULE` set, periodically.  A periodic run validates every resource the rules target, a batch at a time (see [lib/batch.ts](lib/batch.ts)): for each rule, its focus node query selects `TARGET_BATCH_SIZE` resources, these are validated as above, and the next `TARGET_BATCH_SIZE` resources are selected with an `OFFSET` once they are done.  A resource several rules target is validated once per run.  A run validates its resources one after the other, separately from the queue of the delta messages.  A run that is due while the previous one is still busy is skipped.  A run doesn't know which resources were validated before, so each run validates all of them.
+A resource is validated when a delta message mentions it, and, with `CRON_PATTERN` set, periodically.  A periodic run validates every resource the rules target, a batch at a time (see [lib/batch.ts](lib/batch.ts)): for each rule, its focus node query selects `TARGET_BATCH_SIZE` resources, these are validated as above, and the next `TARGET_BATCH_SIZE` resources are selected with an `OFFSET` once they are done.  A resource several rules target is validated once per run.  A run validates its resources one after the other, separately from the queue of the delta messages.  A run that is due while the previous one is still busy is skipped.  A run doesn't know which resources were validated before, so each run validates all of them.
 
 ## Tests
 The tests check which resources the targets of a shape select, which rules apply to a resource, the text of the generated CONSTRUCT queries and the validation per shape, without a triplestore.  Run them with `npm test`.

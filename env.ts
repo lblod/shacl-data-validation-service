@@ -28,11 +28,18 @@ export const REPORT_DEBUG_RESULTS = envvar
 // messages.
 export const CRON_PATTERN = envvar.get("CRON_PATTERN").asString();
 
-// The number of resources a rule selects at a time for the periodic validation
+// The number of resources a rule selects at a time for the full validation
 export const TARGET_BATCH_SIZE = envvar
   .get("TARGET_BATCH_SIZE")
   .default(100)
   .asIntPositive();
+
+// Whether to skip the validation of every resource the rules target when the
+// service starts
+export const DISABLE_INITIAL_VALIDATION = envvar
+  .get("DISABLE_INITIAL_VALIDATION")
+  .default("true")
+  .asBool();
 
 export const ENABLE_TEST_API = envvar
   .get("ENABLE_TEST_API")

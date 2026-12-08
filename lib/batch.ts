@@ -16,7 +16,7 @@ export async function validateTargetedResources(
     try {
       await handle(uri);
     } catch (error) {
-      console.error(`\n>> ERROR: Periodic validation of ${uri} failed:`, error);
+      console.error(`\n>> ERROR: Full validation of ${uri} failed:`, error);
     }
   }
   return uris.size;

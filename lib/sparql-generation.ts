@@ -907,7 +907,9 @@ export function checkShapeNesting(shapes: DatasetCore, description: string) {
 /*
  * Generates a SELECT query for the focus nodes the targets of a shape select,
  * bound to ?focusNode: at most limit of them, ordered by focus node, so
- * offset selects the next ones. A shape without a target selects the
+ * offset selects the next ones. Only IRIs are selected: a target can select
+ * literals and blank nodes, which aren't resources to validate, and filtering
+ * them out before LIMIT keeps a page full when more focus nodes follow. A shape without a target selects the
  * given focus nodes, or else every resource, i.e. every node with a type.
  */
 export function generateFocusNodeQuery(
@@ -923,6 +925,7 @@ export function generateFocusNodeQuery(
 
   return `${sparqlGenerator.getPrologue(shapeTerm)}SELECT DISTINCT ?focusNode WHERE {
 ${renderUnion(renderDistinctBranches(branches), options.graph)}
+  FILTER(isIRI(?focusNode))
 }
 ORDER BY ?focusNode
 LIMIT ${limit}${offset ? `\nOFFSET ${offset}` : ""}`;

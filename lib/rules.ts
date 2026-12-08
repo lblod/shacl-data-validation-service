@@ -1,11 +1,7 @@
 import { querySudo as query } from "@lblod/mu-auth-sudo";
 import type { DatasetCore, Term } from "@rdfjs/types";
 import rdf from "rdf-ext";
-import {
-  BindingType,
-  PREFIXES,
-  VALIDATION_SHAPE_PREDICATE,
-} from "../constants";
+import { PREFIXES, VALIDATION_SHAPE_PREDICATE } from "../constants";
 import { listFiles, readFile } from "../util/config";
 import {
   checkReferencedShapes,
@@ -121,11 +117,10 @@ export async function selectedFocusNodes(
   options: FocusNodeQueryOptions,
 ): Promise<Set<string>> {
   const result = await query(generateFocusNodeQuery(RULES, rule, options));
-  // A target can select literals, which aren't resources to validate. The
-  // query selects distinct focus nodes, in order.
-  const uris = (result?.results?.bindings ?? [])
-    .filter(({ focusNode }) => focusNode?.type === BindingType.Uri)
-    .map(({ focusNode }) => focusNode.value);
+  // The query selects distinct IRIs, in order
+  const uris = (result?.results?.bindings ?? []).map(
+    ({ focusNode }) => focusNode.value,
+  );
   return new Set(uris);
 }
 

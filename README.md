@@ -160,7 +160,7 @@ SPARQL-based constraints (`sh:sparql`) and SPARQL-based targets without a `sh:se
 `sh:deactivated` is not supported: to stop using a rule, remove it or comment it out. A deactivated rule conforms, so it would apply to every resource its targets select.
 
 ### Rule selection
-A rule applies to a resource when its targets select the resource and the resource conforms to the rule.  `generateFocusNodeQuery` (see [lib/sparql-generation.ts](lib/sparql-generation.ts)) generates a SELECT query from the [target declarations](https://www.w3.org/TR/shacl/#targets) of a rule.  Each target becomes a graph pattern binding `?focusNode`, and the patterns of the targets are the branches of a `UNION`. A rule without targets selects every resource with a type.
+A rule applies to a resource when its targets select the resource and the resource conforms to the rule.  `generateFocusNodeQuery` (see [lib/sparql-generation.ts](lib/sparql-generation.ts)) generates a SELECT query from the [target declarations](https://www.w3.org/TR/shacl/#targets) of a rule.  Each target becomes a graph pattern binding `?focusNode`, and the patterns of the targets are the branches of a `UNION`. A rule without targets selects every resource with a type.  The query only selects IRIs: the literals and blank nodes a target selects aren't resources to validate.
 
 For the resource being handled, the query is restricted to that resource with a `LIMIT` of 1, for each rule.  For the periodic validation, the query selects `TARGET_BATCH_SIZE` resources of a rule at a time, ordered by resource, so an `OFFSET` selects the next ones (see [Periodic validation](#periodic-validation)).
 

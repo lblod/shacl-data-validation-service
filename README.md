@@ -135,6 +135,36 @@ ext:hasLabel a sh:PropertyShape ;
 
 For more information on defining SHACL node shapes see the [SHACL](https://www.w3.org/TR/shacl/) recommendation or the example files in the configuration folder.
 
+### SPARQL rules
+A rule or a validation shape can add triples to the data of a resource before the resource is checked against it, with [SPARQL rules](https://www.w3.org/TR/shacl-af/#SPARQLRule).  This works around data that would otherwise fail a validation, for example an organization with an `rdfs:label` but no `skos:prefLabel`.  The following SPARQL rule, added to `ext:organizationShape` from above, constructs a Dutch `skos:prefLabel` from the `rdfs:label`, so the organization passes `ext:hasLabel`.
+
+```ttl
+ext:organizationShape a sh:NodeShape ;
+  sh:property ext:hasLabel ;
+  sh:rule [
+    a sh:SPARQLRule ;
+    sh:construct """
+      PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+      PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+      CONSTRUCT { $this skos:prefLabel ?prefLabel . }
+      WHERE {
+        $this rdfs:label ?label .
+        FILTER NOT EXISTS { $this skos:prefLabel ?existing . }
+        BIND(STRLANG(STR(?label), "nl") AS ?prefLabel)
+      }"""
+  ] .
+```
+
+The service runs the `sh:construct` query of each `sh:rule` of the rule or validation shape on the store, with `$this` (or `?this`) replaced by the IRI of the resource, and adds the triples it constructs to the data the resource is checked against that shape on.  Only the SPARQL rules of that shape run.  For a rule, the constructed triples count towards whether the rule applies, but the rule's targets select resources on the store's data, without them.
+
+When writing a SPARQL rule:
+- The replacement of `$this` and `?this` is done as text, everywhere in the query.  So use them only where an IRI can stand.  They can be used in the `CONSTRUCT` template, in the patterns of `WHERE`, and in `FILTER` and `BIND` expressions such as `STR($this)`.  They can't be used in the `SELECT` list of a subquery, after `AS`, in `VALUES` or in `GROUP BY`.  Other variables can have any name: each SPARQL rule runs as a separate query.
+- Declare prefixes with `PREFIX` in the query, or with `sh:prefixes` on the `sh:rule` node, like a SPARQL-based target.  Within one SPARQL rule a prefix must have one namespace.  Different SPARQL rules, and the targets, don't have to agree on their prefixes.
+- The query runs through sudo on all graphs, unless it uses `GRAPH` itself.  The triples it constructs are only added to the data of the validation, not to the store.
+- Each SPARQL rule runs on the store's data: it doesn't see the triples other SPARQL rules construct.
+- The data of a node that is only linked through a constructed triple is not retrieved.
+- Not supported: `sh:condition`, `sh:order`, `sh:deactivated` and triple rules (`sh:TripleRule`).  A shape with a `sh:condition` gives an error when a resource is validated against it; the others aren't checked yet, so don't use them.
+
 ### Environment variables.
 
 |Name                |Description                                                                                                                        |Default value                                      |

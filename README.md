@@ -136,8 +136,6 @@ For more information on defining SHACL node shapes see the [SHACL](https://www.w
 
 |Name               |Description                                                                                                         |Default value|
 |-------------------|--------------------------------------------------------------------------------------------------------------------|-------------|
-|CRON_PATTERN       |The cron expression of the periodic validation of the resources the rules target, e.g. `0 2 * * *`; unset, there is none|             |
-|DISABLE_INITIAL_VALIDATION|Whether to skip the validation of every resource the rules target when the service starts|true|
 |ENABLE_TEST_API    |Whether to enable the endpoints under `/test`, these should only be used for testing and debugging during development|false        |
 |LOGLEVEL           |Level of logging to the console: "silent" or "info"                                                                 |silent       |
 |MAX_REPORTS        |The number of reports to keep.  The oldest reports are removed.                                                     |100          |
@@ -145,8 +143,6 @@ For more information on defining SHACL node shapes see the [SHACL](https://www.w
 |QUEUE_POLL_INTERVAL|The number of milliseconds to wait before rechecking the queue.                                                     |100          |
 |REPORT_DEBUG_RESULTS|Whether reports also hold a result for each passed validation, with severity `shn:Debug`.  Resources that conform get a report too.|false        |
 |REPORT_FORMAT      |The format of the report files: "n-triples" or "json-ld"                                                            |n-triples    |
-|SLEEP_BETWEEN_QUERIES|The minimum number of milliseconds between the end of a query on the triplestore and the start of the next one|0            |
-|TARGET_BATCH_SIZE  |The number of resources a rule selects at a time for the full validation                                            |100          |
 
 ## Methodology
 A resource is handled in two phases: first, the rules are selected that target the resource (using a combination of a generated SELECT query and validation), and second, the resource gets validated with the validation shapes that are linked with the selected rules. Both phases retrieve the data of the resource with the same generated CONSTRUCT queries and validate it with the same validator.
@@ -162,9 +158,9 @@ SPARQL-based constraints (`sh:sparql`) and SPARQL-based targets without a `sh:se
 `sh:deactivated` is not supported: to stop using a rule, remove it or comment it out. A deactivated rule conforms, so it would apply to every resource its targets select.
 
 ### Rule selection
-A rule applies to a resource when its targets select the resource and the resource conforms to the rule.  `generateFocusNodeQuery` (see [lib/sparql-generation.ts](lib/sparql-generation.ts)) generates a SELECT query from the [target declarations](https://www.w3.org/TR/shacl/#targets) of a rule.  Each target becomes a graph pattern binding `?focusNode`, and the patterns of the targets are the branches of a `UNION`. A rule without targets selects every resource with a type.  The query only selects IRIs: the literals and blank nodes a target selects aren't resources to validate.
+A rule applies to a resource when its targets select the resource and the resource conforms to the rule.  `generateFocusNodeQuery` (see [lib/sparql-generation.ts](lib/sparql-generation.ts)) generates a SELECT query from the [target declarations](https://www.w3.org/TR/shacl/#targets) of a rule.  Each target becomes a graph pattern binding `?focusNode`, and the patterns of the targets are the branches of a `UNION`. A rule without targets selects every resource with a type.
 
-For the resource being handled, the query is restricted to that resource with a `LIMIT` of 1, for each rule.  For the full validation, the query selects `TARGET_BATCH_SIZE` resources of a rule at a time, ordered by resource, so an `OFFSET` selects the next ones (see [When a resource is validated](#when-a-resource-is-validated)).
+For the resource being handled, the query is restricted to that resource with a `LIMIT` of 1, for each rule.
 
 If the query selects the resource, the data needed for the property shapes of the rule is retrieved, as described above, and validated. If the resource conforms, the rule applies to the resource.
 
@@ -176,14 +172,6 @@ When a resource doesn't conform to a validation shape, the report of that shape 
 With `REPORT_FORMAT` set to `json-ld`, the reports are written as JSON-LD instead, with the extension `.jsonld`.  Each report embeds the context in [config/contexts/validation-report.jsonld](config/contexts/validation-report.jsonld), which names the SHACL terms by their local name, e.g. `result`, `focusNode` and `resultMessage`, with the messages by language.  The report is canonicalised first, so the same report gives the same file.
 
 With `REPORT_DEBUG_RESULTS` set, the report also has a result for each passed validation, with severity `shn:Debug` (`https://schemas.link/shacl-next#Debug`), which doesn't affect `sh:conforms`.  A report is then written for each validation shape a resource is validated against, also when it conforms.
-
-### When a resource is validated
-When a delta message mentions a resource, the service checks which rules apply for the resource and validates it against their validation shapes.  A full validation validates every resource the rules target.  A run starts:
-- periodically, with `CRON_PATTERN` set;
-- once when the service starts, with `DISABLE_INITIAL_VALIDATION` set to false;
-- on request, with `GET /test/validate-all`.
-
-A run first selects the resources in batches of `TARGET_BATCH_SIZE`: for each rule, its focus node query selects a batch, and an `OFFSET` selects the next one, until a batch is shorter.  Then the selected resources are validated, one after the other, separately from the queue of the delta messages.  A resource that is targeted by several rules is validated once per run.  Only one run is busy at a time: a run that starts while another one is busy is skipped.  `SLEEP_BETWEEN_QUERIES` gives the triplestore a rest between queries: a query starts at least that many milliseconds after the previous one ended.  A run doesn't know which resources were validated before, so each run validates all of them.
 
 ## Tests
 The tests check which resources the targets of a shape select, which rules apply to a resource, the text of the generated CONSTRUCT queries and the validation per shape, without a triplestore.  Run them with `npm test`.
@@ -197,6 +185,3 @@ The following endpoints are only available when `ENABLE_TEST_API` is set to true
 
 ### GET /test/validate/:uri
 Endpoint meant for testing during service development.  The service will determine the rules that apply to the resource with the given URI, and validate it against the validation shapes they link to.
-
-### GET /test/validate-all
-Starts a run of the full validation (see [When a resource is validated](#when-a-resource-is-validated)): every resource the rules target is validated.  Returns at once, with status 409 when a run is already busy.

@@ -1,4 +1,4 @@
-import { queryWithSleep } from "../util/query";
+import { querySudo as query } from "@lblod/mu-auth-sudo";
 import { sparqlEscapeUri } from "mu";
 import type { DatasetCore } from "@rdfjs/types";
 import rdf from "rdf-ext";
@@ -6,7 +6,7 @@ import { toDataset } from "../util/rdf-ext-helpers";
 import { generateConstructQuery } from "./sparql-generation";
 
 export async function resourceExists(uri: string) {
-  const typesData = await queryWithSleep(`SELECT DISTINCT ?type {
+  const typesData = await query(`SELECT DISTINCT ?type {
     ${sparqlEscapeUri(uri)} a ?type .
   }`);
 
@@ -28,6 +28,6 @@ export async function getShapeData(shape, uri: string, shapes: DatasetCore) {
   });
   if (!constructQuery) return rdf.dataset();
 
-  const result = await queryWithSleep(constructQuery);
+  const result = await query(constructQuery);
   return toDataset(result?.results?.bindings ?? []);
 }

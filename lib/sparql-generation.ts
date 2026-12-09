@@ -123,9 +123,6 @@ export type FocusNodeQueryOptions = {
   // The maximum number of focus nodes to select, which is required: without
   // it, a shape would select every resource its targets select
   limit: number;
-  // The number of focus nodes to skip, in the order of their IRIs, to select
-  // the next ones
-  offset?: number;
 };
 
 // An IRI and a language tag as SPARQL's IRIREF and LANGTAG allow them, using
@@ -906,10 +903,8 @@ export function checkShapeNesting(shapes: DatasetCore, description: string) {
 
 /*
  * Generates a SELECT query for the focus nodes the targets of a shape select,
- * bound to ?focusNode: at most limit of them, ordered by focus node, so
- * offset selects the next ones. Only IRIs are selected: a target can select
- * literals and blank nodes, which aren't resources to validate, and filtering
- * them out before LIMIT keeps a page full when more focus nodes follow. A shape without a target selects the
+ * bound to ?focusNode: at most limit of them, ordered by focus node, so a
+ * limit selects the same ones each time. A shape without a target selects the
  * given focus nodes, or else every resource, i.e. every node with a type.
  */
 export function generateFocusNodeQuery(
@@ -917,16 +912,13 @@ export function generateFocusNodeQuery(
   shape: string | Term,
   options: FocusNodeQueryOptions,
 ) {
-  const { limit, offset = 0 } = options;
-
   const sparqlGenerator = new SparqlGenerator(shapes);
   const shapeTerm = toTerm(shape);
   const branches = sparqlGenerator.getFocusNodeBranches(shapeTerm, options);
 
   return `${sparqlGenerator.getPrologue(shapeTerm)}SELECT DISTINCT ?focusNode WHERE {
 ${renderUnion(renderDistinctBranches(branches), options.graph)}
-  FILTER(isIRI(?focusNode))
 }
 ORDER BY ?focusNode
-LIMIT ${limit}${offset ? `\nOFFSET ${offset}` : ""}`;
+LIMIT ${options.limit}`;
 }

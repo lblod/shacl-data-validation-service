@@ -24,3 +24,13 @@ ex:DraftShape a sh:NodeShape ;
 ex:hasSource a sh:PropertyShape ;
   sh:path ex:source ;
   sh:minCount 1 .
+
+# Two SPARQL rules: a query for each
+ex:TitledDocumentShape a sh:NodeShape ;
+  sh:rule ex:titleFromLabel, ex:summaryFromAbstract .
+
+ex:titleFromLabel a sh:SPARQLRule ;
+  sh:construct "CONSTRUCT { $this <http://example.org/title> ?label } WHERE { $this <http://example.org/label> ?label }" .
+
+ex:summaryFromAbstract a sh:SPARQLRule ;
+  sh:construct "CONSTRUCT { $this <http://example.org/summary> ?abstract } WHERE { $this <http://example.org/abstract> ?abstract }" .

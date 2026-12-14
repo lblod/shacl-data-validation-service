@@ -47,6 +47,17 @@ describe("SPARQL rules", () => {
     expect(triples).toEqual(["document source page"]);
   });
 
+  test("a query for each SPARQL rule of a shape", () => {
+    const queries = generateSparqlRuleQueries(shapes, {
+      shapes: [ex("TitledDocumentShape")],
+      focusNodes: [ex("document")],
+    });
+    expect(queries).toEqual([
+      "CONSTRUCT { <http://example.org/document> <http://example.org/title> ?label } WHERE { <http://example.org/document> <http://example.org/label> ?label }",
+      "CONSTRUCT { <http://example.org/document> <http://example.org/summary> ?abstract } WHERE { <http://example.org/document> <http://example.org/abstract> ?abstract }",
+    ]);
+  });
+
   // The conformance of a resource per validation shape its rules link to
   async function conformance(name: string) {
     const { results, errors } = await validateResource(ex(name));

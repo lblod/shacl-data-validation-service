@@ -1,9 +1,7 @@
-import { updateSudo as update } from "@lblod/mu-auth-sudo";
 import envvar from "env-var";
 import { sparqlEscapeUri } from "mu";
 import rdf from "rdf-ext";
-
-const SLEEP_TIME = envvar.get("SLEEP_TIME").default("1000").asIntPositive();
+import { updateWithSleep } from "./query";
 
 const BATCH_SIZE = envvar.get("BATCH_SIZE").default("100").asIntPositive();
 
@@ -18,7 +16,7 @@ export async function insertDataset(dataset, graph) {
       }`;
 
     try {
-      await update(insertQuery);
+      await updateWithSleep(insertQuery);
     } catch (e) {
       throw new Error(
         `${e.message}\n\nQuery that caused error:\n${insertQuery}`,
@@ -27,8 +25,6 @@ export async function insertDataset(dataset, graph) {
         },
       );
     }
-
-    await sleep(SLEEP_TIME);
   }
 }
 
@@ -42,8 +38,4 @@ function datasetToBatches(dataset) {
   }
 
   return batches;
-}
-
-async function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }

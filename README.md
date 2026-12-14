@@ -151,8 +151,7 @@ For more information on defining SHACL node shapes see the [SHACL](https://www.w
 |REPORT_FORMAT       |The format of the report files: "n-triples" or "json-ld"                                                                           |n-triples                                          |
 |REPORT_GRAPH        |The graph to which validation reports are written, every produced validation report will be inserted into this graph.              |http://mu.semte.ch/graphs/shacl-validation-reports |
 |REPORT_RESOURCE_BASE|The base URI used for resources in the validation reports.                                                                         |http://data.lblod.info/id/shacl-validation-reports/|
-|SLEEP_BETWEEN_QUERIES|The minimum number of milliseconds between the end of a query on the triplestore and the start of the next one                     |0                                                  |
-|SLEEP_TIME          |The time (in milliseconds) to wait between insert queries                                                                          |1000                                               |
+|SLEEP_BETWEEN_QUERIES|The minimum number of milliseconds between the end of a query or insert on the triplestore and the start of the next one          |0                                                  |
 |TARGET_BATCH_SIZE   |The number of resources a rule selects at a time for the full validation                                                           |100                                                |
 
 > [!NOTE]
@@ -193,7 +192,7 @@ When a delta message mentions a resource, the service checks which rules apply f
 - once when the service starts, with `DISABLE_INITIAL_VALIDATION` set to false;
 - on request, with `GET /test/validate-all`.
 
-A run first selects the resources in batches of `TARGET_BATCH_SIZE`: for each rule, its focus node query selects a batch, and an `OFFSET` selects the next one, until a batch is shorter.  Then the selected resources are validated, one after the other, separately from the queue of the delta messages.  A resource that is targeted by several rules is validated once per run.  Only one run is busy at a time: a run that starts while another one is busy is skipped.  `SLEEP_BETWEEN_QUERIES` gives the triplestore a rest between queries: a query starts at least that many milliseconds after the previous one ended.  A run doesn't know which resources were validated before, so each run validates all of them.
+A run first selects the resources in batches of `TARGET_BATCH_SIZE`: for each rule, its focus node query selects a batch, and an `OFFSET` selects the next one, until a batch is shorter.  Then the selected resources are validated, one after the other, separately from the queue of the delta messages.  A resource that is targeted by several rules is validated once per run.  Only one run is busy at a time: a run that starts while another one is busy is skipped.  `SLEEP_BETWEEN_QUERIES` gives the triplestore a rest between queries, the inserts of the reports included: a query starts at least that many milliseconds after the previous one ended.  A run doesn't know which resources were validated before, so each run validates all of them.
 
 ## Tests
 The tests check which resources the targets of a shape select, which rules apply to a resource, the text of the generated CONSTRUCT queries and the validation per shape, without a triplestore.  Run them with `npm test`.

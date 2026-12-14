@@ -10,8 +10,8 @@ export const QUEUE_POLL_INTERVAL = envvar
   .default(100)
   .asIntPositive();
 
-// The minimum number of milliseconds between the end of a query on the
-// triplestore and the start of the next one, to spread the load
+// The minimum number of milliseconds between the end of a query or insert on
+// the triplestore and the start of the next one, to spread the load
 export const SLEEP_BETWEEN_QUERIES = envvar
   .get("SLEEP_BETWEEN_QUERIES")
   .default(0)

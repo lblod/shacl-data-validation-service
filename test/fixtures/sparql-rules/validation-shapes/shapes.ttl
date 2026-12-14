@@ -54,3 +54,16 @@ ex:RedeclaredPrefixesShape a sh:NodeShape ; sh:rule ex:titleFromRedeclaredPrefix
 ex:titleFromRedeclaredPrefixes a sh:SPARQLRule ;
   sh:prefixes ex:exPrefixes, ex:dctPrefixes ;
   sh:construct "PREFIX ex: <http://example.org/> PREFIX dct: <http://purl.org/dc/terms/> CONSTRUCT { $this dct:title ?label } WHERE { $this ex:label ?label }" .
+
+# SPARQL rules that can't be run: a condition, which isn't supported, and a
+# prefix with an invalid namespace
+ex:ConditionShape a sh:NodeShape ; sh:rule ex:titleFromConditionedLabel .
+ex:titleFromConditionedLabel a sh:SPARQLRule ;
+  sh:condition ex:DraftShape ;
+  sh:construct "CONSTRUCT { $this <http://purl.org/dc/terms/title> ?label } WHERE { $this <http://example.org/label> ?label }" .
+
+ex:InvalidPrefixShape a sh:NodeShape ; sh:rule ex:titleFromInvalidPrefix .
+ex:titleFromInvalidPrefix a sh:SPARQLRule ;
+  sh:prefixes ex:invalidPrefixes ;
+  sh:construct "CONSTRUCT { $this dct:title ?label } WHERE { $this <http://example.org/label> ?label }" .
+ex:invalidPrefixes sh:declare [ sh:prefix "dct" ; sh:namespace "not an IRI"^^xsd:anyURI ] .

@@ -87,6 +87,41 @@ PREFIX ex: <http://example.org/> PREFIX dct: <http://purl.org/dc/terms/> CONSTRU
       });
       expect(queries).toEqual([expected]);
     });
+
+    test.each([
+      {
+        name: "a SPARQL rule with sh:condition",
+        shape: "ConditionShape",
+        focusNode: ex("document"),
+        error:
+          /titleFromConditionedLabel has a sh:condition, which is not supported/,
+      },
+      {
+        name: "a blank node as focus node",
+        shape: "DocumentShape",
+        focusNode: rdf.blankNode("document"),
+        error: /Invalid focus node document/,
+      },
+      {
+        name: "an invalid IRI as focus node",
+        shape: "DocumentShape",
+        focusNode: "not an IRI",
+        error: /Invalid IRI not an IRI/,
+      },
+      {
+        name: "a prefix with an invalid namespace",
+        shape: "InvalidPrefixShape",
+        focusNode: ex("document"),
+        error: /Invalid IRI not an IRI/,
+      },
+    ])("reject $name", ({ shape, focusNode, error }) => {
+      expect(() =>
+        generateSparqlRuleQueries(shapes, {
+          shapes: [ex(shape)],
+          focusNodes: [focusNode],
+        }),
+      ).toThrow(error);
+    });
   });
 
   // The conformance of a resource per validation shape its rules link to

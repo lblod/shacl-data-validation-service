@@ -5,7 +5,7 @@ import { app, errorHandler } from "mu";
 import NamedNodeExt from "rdf-ext/lib/NamedNode.js";
 import rdf from "rdf-ext";
 import { validateTargetedResources } from "./lib/batch";
-import { REPORTS_DIR, writeReportFile } from "./lib/report";
+import { REPORTS_DIR, insertReport, writeReportFile } from "./lib/report";
 import { resourceExists } from "./lib/resource-retrieval";
 import { validateResource } from "./lib/validation";
 import { initRules } from "./lib/rules";
@@ -115,6 +115,12 @@ async function handleResource(namedNode: NamedNodeExt): Promise<void> {
     if (!report.conforms || env.REPORT_DEBUG_RESULTS) {
       await writeReportFile(report, shape);
     }
+
+    // NOTE (24/11/2026): While processing the report for insertion, its
+    // dataset may be modified.  Therefore, the report should be written to
+    // a file before inserting it in the triplestore.
+    await insertReport(report, namedNode);
+
     if (report.conforms) {
       logInfo(`Resource ${namedNode} conforms to ${shape.value}`);
     } else {

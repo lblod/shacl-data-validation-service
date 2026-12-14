@@ -1,5 +1,6 @@
 @prefix ex: <http://example.org/> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 # A document needs a source. Its rule constructs the source from a link to the
 # source with a fragment, the data repair rules are used for.
@@ -34,3 +35,22 @@ ex:titleFromLabel a sh:SPARQLRule ;
 
 ex:summaryFromAbstract a sh:SPARQLRule ;
   sh:construct "CONSTRUCT { $this <http://example.org/summary> ?abstract } WHERE { $this <http://example.org/abstract> ?abstract }" .
+
+# Prefixes declared with sh:prefixes, next to or instead of PREFIX in the query
+ex:exPrefixes sh:declare [ sh:prefix "ex" ; sh:namespace "http://example.org/"^^xsd:anyURI ] .
+ex:dctPrefixes sh:declare [ sh:prefix "dct" ; sh:namespace "http://purl.org/dc/terms/"^^xsd:anyURI ] .
+
+ex:DeclaredPrefixesShape a sh:NodeShape ; sh:rule ex:titleFromDeclaredPrefixes .
+ex:titleFromDeclaredPrefixes a sh:SPARQLRule ;
+  sh:prefixes ex:exPrefixes, ex:dctPrefixes ;
+  sh:construct "CONSTRUCT { $this dct:title ?label } WHERE { $this ex:label ?label }" .
+
+ex:MixedPrefixesShape a sh:NodeShape ; sh:rule ex:titleFromMixedPrefixes .
+ex:titleFromMixedPrefixes a sh:SPARQLRule ;
+  sh:prefixes ex:exPrefixes ;
+  sh:construct "PREFIX dct: <http://purl.org/dc/terms/> CONSTRUCT { $this dct:title ?label } WHERE { $this ex:label ?label }" .
+
+ex:RedeclaredPrefixesShape a sh:NodeShape ; sh:rule ex:titleFromRedeclaredPrefixes .
+ex:titleFromRedeclaredPrefixes a sh:SPARQLRule ;
+  sh:prefixes ex:exPrefixes, ex:dctPrefixes ;
+  sh:construct "PREFIX ex: <http://example.org/> PREFIX dct: <http://purl.org/dc/terms/> CONSTRUCT { $this dct:title ?label } WHERE { $this ex:label ?label }" .

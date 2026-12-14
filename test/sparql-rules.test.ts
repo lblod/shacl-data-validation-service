@@ -29,33 +29,64 @@ describe("SPARQL rules", () => {
     store.data = await loadFixture("data.ttl", rdf.dataset());
   });
 
-  test("bind $this to the focus node", async () => {
-    const queries = generateSparqlRuleQueries(shapes, {
-      shapes: [ex("DocumentShape")],
-      focusNodes: [ex("document")],
+  describe("generateSparqlRuleQueries", () => {
+    test("bind $this to the focus node", async () => {
+      const queries = generateSparqlRuleQueries(shapes, {
+        shapes: [ex("DocumentShape")],
+        focusNodes: [ex("document")],
+      });
+      const triples = [];
+      for (const query of queries) {
+        const { results } = await runOnStore(query);
+        triples.push(
+          ...results.bindings.map(({ s, p, o }) =>
+            [s, p, o].map((term) => term.value.replace(EX, "")).join(" "),
+          ),
+        );
+      }
+      // Not the source of otherDocument, which has a link as well
+      expect(triples).toEqual(["document source page"]);
     });
-    const triples = [];
-    for (const query of queries) {
-      const { results } = await runOnStore(query);
-      triples.push(
-        ...results.bindings.map(({ s, p, o }) =>
-          [s, p, o].map((term) => term.value.replace(EX, "")).join(" "),
-        ),
-      );
-    }
-    // Not the source of otherDocument, which has a link as well
-    expect(triples).toEqual(["document source page"]);
-  });
 
-  test("a query for each SPARQL rule of a shape", () => {
-    const queries = generateSparqlRuleQueries(shapes, {
-      shapes: [ex("TitledDocumentShape")],
-      focusNodes: [ex("document")],
+    test("a query for each SPARQL rule of a shape", () => {
+      const queries = generateSparqlRuleQueries(shapes, {
+        shapes: [ex("TitledDocumentShape")],
+        focusNodes: [ex("document")],
+      });
+      expect(queries).toEqual([
+        "CONSTRUCT { <http://example.org/document> <http://example.org/title> ?label } WHERE { <http://example.org/document> <http://example.org/label> ?label }",
+        "CONSTRUCT { <http://example.org/document> <http://example.org/summary> ?abstract } WHERE { <http://example.org/document> <http://example.org/abstract> ?abstract }",
+      ]);
     });
-    expect(queries).toEqual([
-      "CONSTRUCT { <http://example.org/document> <http://example.org/title> ?label } WHERE { <http://example.org/document> <http://example.org/label> ?label }",
-      "CONSTRUCT { <http://example.org/document> <http://example.org/summary> ?abstract } WHERE { <http://example.org/document> <http://example.org/abstract> ?abstract }",
-    ]);
+
+    test.each([
+      {
+        name: "of sh:prefixes, before the query",
+        shape: "DeclaredPrefixesShape",
+        expected: `PREFIX ex: <http://example.org/>
+PREFIX dct: <http://purl.org/dc/terms/>
+CONSTRUCT { <http://example.org/document> dct:title ?label } WHERE { <http://example.org/document> ex:label ?label }`,
+      },
+      {
+        name: "of sh:prefixes, before PREFIX",
+        shape: "MixedPrefixesShape",
+        expected: `PREFIX ex: <http://example.org/>
+PREFIX dct: <http://purl.org/dc/terms/> CONSTRUCT { <http://example.org/document> dct:title ?label } WHERE { <http://example.org/document> ex:label ?label }`,
+      },
+      {
+        name: "twice, the query's own last",
+        shape: "RedeclaredPrefixesShape",
+        expected: `PREFIX ex: <http://example.org/>
+PREFIX dct: <http://purl.org/dc/terms/>
+PREFIX ex: <http://example.org/> PREFIX dct: <http://purl.org/dc/terms/> CONSTRUCT { <http://example.org/document> dct:title ?label } WHERE { <http://example.org/document> ex:label ?label }`,
+      },
+    ])("declare the prefixes $name", ({ shape, expected }) => {
+      const queries = generateSparqlRuleQueries(shapes, {
+        shapes: [ex(shape)],
+        focusNodes: [ex("document")],
+      });
+      expect(queries).toEqual([expected]);
+    });
   });
 
   // The conformance of a resource per validation shape its rules link to

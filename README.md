@@ -130,6 +130,9 @@ ext:hasLabel a sh:PropertyShape ;
   sh:minCount 1 .
 ```
 
+> [!IMPORTANT]
+> For property shapes with an explicit URI it is advised to use a stable URI and update it accordingly when the shapes changes.  Note that property shapes can be stored in the triplestore as part of validation reports.
+
 For more information on defining SHACL node shapes see the [SHACL](https://www.w3.org/TR/shacl/) recommendation or the example files in the configuration folder.
 
 ### SPARQL rules
@@ -164,15 +167,24 @@ When writing a SPARQL rule:
 
 ### Environment variables.
 
-|Name               |Description                                                                                                         |Default value|
-|-------------------|--------------------------------------------------------------------------------------------------------------------|-------------|
-|ENABLE_TEST_API    |Whether to enable the endpoints under `/test`, these should only be used for testing and debugging during development|false        |
-|LOGLEVEL           |Level of logging to the console: "silent" or "info"                                                                 |silent       |
-|MAX_REPORTS        |The number of reports to keep.  The oldest reports are removed.                                                     |100          |
-|MAX_SHAPE_DEPTH    |How many levels deep shapes can be nested.  The service doesn't start when a shape is nested deeper.                |10           |
-|QUEUE_POLL_INTERVAL|The number of milliseconds to wait before rechecking the queue.                                                     |100          |
-|REPORT_DEBUG_RESULTS|Whether reports also hold a result for each passed validation, with severity `shn:Debug`.  Resources that conform get a report too.|false        |
-|REPORT_FORMAT      |The format of the report files: "n-triples" or "json-ld"                                                            |n-triples    |
+|Name                |Description                                                                                                                        |Default value                                      |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------|
+|REPORT_GRAPH        |The graph to which validation reports are written, every produced validation report will be inserted into this graph.              |http://mu.semte.ch/graphs/shacl-validation-reports |
+|REPORT_RESOURCE_BASE|The base URI used for resources in the validation reports.                                                                         |http://data.lblod.info/id/shacl-validation-reports/|
+|ENABLE_TEST_API     |Whether to enable the endpoints under `/test`, these should only be used for testing and debugging during development              |false                                              |
+|LOGLEVEL            |Level of logging to the console: "silent" or "info"                                                                                |silent                                             |
+|MAX_REPORTS         |The number of reports to keep.  The oldest reports are removed.                                                                    |100                                                |
+|MAX_SHAPE_DEPTH     |How many levels deep shapes can be nested.  The service doesn't start when a shape is nested deeper.                               |10                                                 |
+|QUEUE_POLL_INTERVAL |The number of milliseconds to wait before rechecking the queue.                                                                    |100                                                |
+|REPORT_DEBUG_RESULTS|Whether reports also hold a result for each passed validation, with severity `shn:Debug`.  Resources that conform get a report too.|false                                              |
+|REPORT_FORMAT       |The format of the report files: "n-triples" or "json-ld"                                                                           |n-triples                                          |
+|LOGLEVEL            |Level of logging to the console: "silent" or "info"                                                                                |silent                                             |
+|QUEUE_POLL_INTERVAL |The number of milliseconds to wait before rechecking the queue.                                                                    |100                                                |
+|BATCH_SIZE          |The maximum number of triples written into the store in a single `INSERT` query                                                    |100                                                |
+|SLEEP_TIME          |The time (in milliseconds) to wait between insert queries                                                                          |1000                                               |
+
+> [!NOTE]
+> The `MAX_REPORTS` environment variable only affects the amount of report files kept, not the number of reports kept in the `REPORT_GRAPH`.   If you want to periodically remove old or outdated reports from the triplestore consider using the [db-cleanup-service](https://github.com/lblod/db-cleanup-service).
 
 ## Methodology
 A resource is handled in two phases: first, the rules are selected that target the resource (using a combination of a generated SELECT query and validation), and second, the resource gets validated with the validation shapes that are linked with the selected rules. Both phases retrieve the data of the resource with the same generated CONSTRUCT queries and validate it with the same validator.

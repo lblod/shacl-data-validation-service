@@ -3,8 +3,8 @@ import { sparqlEscapeUri } from "mu";
 import rdf from "rdf-ext";
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { initRules, rulesForResource } from "../lib/rules";
+import { getShapeData } from "../lib/resource-retrieval";
 import { generateSparqlRuleQueries } from "../lib/sparql-generation";
-import { validateResource } from "../lib/validation";
 import { initValidationShapes } from "../lib/validation-shapes";
 import { ex, loadFixture, withoutWhitespace } from "./helpers";
 import { store } from "./store";
@@ -125,22 +125,27 @@ PREFIX ex: <http://example.org/> PREFIX dct: <http://purl.org/dc/terms/> CONSTRU
   });
 });
 
-describe("validateResource", () => {
-  // The conformance of a resource per validation shape its rules link to
-  async function conformance(name: string) {
-    const { results, errors } = await validateResource(ex(name));
-    expect(errors).toEqual([]);
-    return results.map(({ shape, report }) => [shape.value, report.conforms]);
-  }
-
-  test("add the triples they construct to the data before validation", async () => {
-    expect(await conformance("document")).toEqual([
-      [ex("DocumentShape"), true],
-    ]);
+describe("getShapeData", () => {
+  test("adds the triples the shape's SPARQL rules construct", async () => {
+    // The store has only a link for ex:document; its SPARQL rule constructs
+    // the source from it. Not the source of otherDocument, which has a link
+    // as well.
+    const data = await getShapeData(
+      ex("DocumentShape"),
+      ex("document"),
+      shapes,
+    );
+    expect(data.toString()).toBe(
+      "<http://example.org/document> <http://example.org/source> <http://example.org/page> .\n",
+    );
   });
 
-  test("leave the data as is for a shape without SPARQL rules", async () => {
-    expect(await conformance("draft")).toEqual([[ex("DraftShape"), false]]);
+  test("adds nothing for a shape without SPARQL rules", async () => {
+    // ex:draft links to a page too, just like ex:document. DraftShape checks
+    // for a source as well, but has no SPARQL rule to construct one from the
+    // link. The store has no source for ex:draft, so the data stays empty.
+    const data = await getShapeData(ex("DraftShape"), ex("draft"), shapes);
+    expect(data.size).toBe(0);
   });
 });
 

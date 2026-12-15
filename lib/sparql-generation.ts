@@ -824,14 +824,14 @@ class SparqlGenerator {
             `SPARQL rule ${sparqlRule.value} has a sh:condition, which is not supported`,
           );
         }
-        const prologue = this.getDeclaredPrefixes(sparqlRule)
-          .map((declaration) => `${declaration}\n`)
-          .join("");
+        const declarations = this.getDeclaredPrefixes(sparqlRule);
         for (const focusNode of focusNodes) {
           const bound = construct.value.replace(THIS_REFERENCE, () =>
             termToString(focusNode),
           );
-          queries.push(prologue + bound);
+          // The PREFIX declarations of sh:prefixes, each on its own line before
+          // the query
+          queries.push([...declarations, bound].join("\n"));
         }
       }
     }

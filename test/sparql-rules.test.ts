@@ -1,4 +1,5 @@
 import type { DatasetCore } from "@rdfjs/types";
+import { sparqlEscapeUri } from "mu";
 import rdf from "rdf-ext";
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { initRules, rulesForResource } from "../lib/rules";
@@ -7,8 +8,8 @@ import { validateResource } from "../lib/validation";
 import { initValidationShapes } from "../lib/validation-shapes";
 import { readFile } from "../util/config";
 import { insertContentInDataset } from "../util/rdf-ext-helpers";
-import { EX, ex } from "./helpers";
-import { runOnStore, store } from "./store";
+import { ex, withoutWhitespace } from "./helpers";
+import { store } from "./store";
 
 vi.mock("@lblod/mu-auth-sudo", async () => ({
   querySudo: (await import("./store")).runOnStore,
@@ -30,22 +31,27 @@ describe("SPARQL rules", () => {
   });
 
   describe("generateSparqlRuleQueries", () => {
-    test("bind $this to the focus node", async () => {
+    test("bind $this to the focus node", () => {
+      const focusNode = ex("document");
       const queries = generateSparqlRuleQueries(shapes, {
         shapes: [ex("DocumentShape")],
-        focusNodes: [ex("document")],
+        focusNodes: [focusNode],
       });
-      const triples = [];
-      for (const query of queries) {
-        const { results } = await runOnStore(query);
-        triples.push(
-          ...results.bindings.map(({ s, p, o }) =>
-            [s, p, o].map((term) => term.value.replace(EX, "")).join(" "),
-          ),
-        );
-      }
-      // Not the source of otherDocument, which has a link as well
-      expect(triples).toEqual(["document source page"]);
+
+      // The query of ex:sourceFromLink, with ex:document for $this
+      const expected = `PREFIX ex: <http://example.org/>
+        CONSTRUCT {
+          ${sparqlEscapeUri(focusNode)} ex:source ?source .
+        } WHERE {
+          ${sparqlEscapeUri(focusNode)} ex:link ?link .
+          BIND(IRI(REPLACE(STR(?link), "#.*$", "")) AS ?source)
+        }`;
+
+      // Removing all whitespace from the strings avoids we need to ensure the
+      // queries are formatted/indented the same way.
+      expect(queries.map(withoutWhitespace)).toEqual([
+        withoutWhitespace(expected),
+      ]);
     });
 
     test("a query for each SPARQL rule of a shape", () => {

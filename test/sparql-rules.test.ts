@@ -2,7 +2,6 @@ import type { DatasetCore } from "@rdfjs/types";
 import { sparqlEscapeUri } from "mu";
 import rdf from "rdf-ext";
 import { beforeAll, describe, expect, test, vi } from "vitest";
-import { initRules, rulesForResource } from "../lib/rules";
 import { getShapeData } from "../lib/resource-retrieval";
 import { generateSparqlRuleQueries } from "../lib/sparql-generation";
 import { initValidationShapes } from "../lib/validation-shapes";
@@ -18,9 +17,7 @@ const FIXTURES = "test/fixtures/sparql-rules/";
 let shapes: DatasetCore;
 
 beforeAll(async () => {
-  // The rules link to the validation shapes, which are checked to be loaded
   shapes = await initValidationShapes(FIXTURES + "validation-shapes/");
-  await initRules(FIXTURES + "rules/");
   store.data = rdf.dataset();
   await loadFixture(FIXTURES, "data.ttl", store.data);
 });
@@ -146,18 +143,5 @@ describe("getShapeData", () => {
     // link. The store has no source for ex:draft, so the data stays empty.
     const data = await getShapeData(ex("DraftShape"), ex("draft"), shapes);
     expect(data.size).toBe(0);
-  });
-});
-
-describe("rulesForResource", () => {
-  test("add the triples a rule's SPARQL rules construct to check a resource against it", async () => {
-    const rules = async (name: string) =>
-      [...(await rulesForResource(ex(name)))].map((rule) => rule.value).sort();
-    // ex:document has no source in the store, only a link
-    expect(await rules("document")).toEqual([
-      ex("DocumentRule"),
-      ex("SourcedDocumentRule"),
-    ]);
-    expect(await rules("unlinkedDocument")).toEqual([ex("DocumentRule")]);
   });
 });

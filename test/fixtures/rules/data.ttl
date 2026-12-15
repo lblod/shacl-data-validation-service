@@ -1,4 +1,5 @@
 @prefix ex: <http://example.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 
 ex:activeOrg a ex:Organization ;
   ex:status ex:active ;
@@ -13,6 +14,10 @@ ex:pendingOrg a ex:Organization ;
 
 ex:twoStatusOrg a ex:Organization ;
   ex:status ex:active, ex:inactive .
+
+# Has a label, but no preferred label: ex:PrefLabelRule constructs it
+ex:labelledOrg a ex:Organization ;
+  rdfs:label "Labelled organization" .
 
 # Conforms to ex:SingleStatusRule, but isn't an organization
 ex:thing a ex:Thing ;

@@ -52,6 +52,15 @@ describe("rulesForResource", () => {
     },
   );
 
+  test("applies a rule when its SPARQL rule constructs the data the rule requires", async () => {
+    // ex:labelledOrg has an rdfs:label but no skos:prefLabel in the store: the
+    // SPARQL rule of ex:PrefLabelRule constructs it. The other organizations
+    // have no label, so ex:PrefLabelRule doesn't apply to them.
+    expect(values(await rulesForResource(ex("labelledOrg")))).toEqual(
+      ["PrefLabelRule", "SingleStatusRule"].map(ex),
+    );
+  });
+
   test("doesn't apply a rule to a resource its target doesn't select", async () => {
     // ex:thing conforms to ex:SingleStatusRule, which targets organizations
     expect((await rulesForResource(ex("thing"))).size).toBe(0);
@@ -103,7 +112,7 @@ describe("matchingFocusNodes", () => {
 
   test("selects the resources a rule applies to", async () => {
     expect(await matchingFocusNodes(rule, { limit: 10 })).toEqual(
-      ["activeOrg", "inactiveOrg", "pendingOrg"].map(ex),
+      ["activeOrg", "inactiveOrg", "labelledOrg", "pendingOrg"].map(ex),
     );
   });
 

@@ -2,10 +2,16 @@ import { QueryEngine } from "@comunica/query-sparql-rdfjs-lite";
 import type { DatasetCore } from "@rdfjs/types";
 import { Readable } from "node:stream";
 import rdf from "rdf-ext";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import { validateFocusNode } from "../lib/engine";
+import { getShapeData } from "../lib/resource-retrieval";
 import { generateConstructQuery } from "../lib/sparql-generation";
 import { ex, loadFixture } from "./helpers";
+import { store } from "./store";
+
+vi.mock("@lblod/mu-auth-sudo", async () => ({
+  querySudo: (await import("./store")).runOnStore,
+}));
 
 const FIXTURES = "test/fixtures/shape-data/";
 const TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -384,5 +390,43 @@ describe("validateFocusNode", () => {
       rdf.namedNode(ex("unknown")),
     );
     expect(report.conforms).toBe(false);
+  });
+});
+
+/*
+ * getShapeData retrieves the data to validate a resource against a shape: the
+ * triples along the shape's paths, and the triples its SPARQL rules construct.
+ * The tests run it on the test store and compare the retrieved triples, for a
+ * shape with a SPARQL rule and for one without.
+ */
+describe("getShapeData", () => {
+  const shapes = rdf.dataset();
+
+  beforeAll(async () => {
+    await loadFixture(FIXTURES, "validation-shapes.ttl", shapes);
+    store.data = rdf.dataset();
+    await loadFixture(FIXTURES, "data.ttl", store.data);
+  });
+
+  test("adds the triples the shape's SPARQL rules construct", async () => {
+    // The store has only a link for ex:document; its SPARQL rule constructs
+    // the source from it. Not the source of otherDocument, which has a link
+    // as well.
+    const data = await getShapeData(
+      ex("DocumentShape"),
+      ex("document"),
+      shapes,
+    );
+    expect(data.toString()).toBe(
+      "<http://example.org/document> <http://example.org/source> <http://example.org/page> .\n",
+    );
+  });
+
+  test("adds nothing for a shape without SPARQL rules", async () => {
+    // ex:draft links to a page too, just like ex:document. DraftShape checks
+    // for a source as well, but has no SPARQL rule to construct one from the
+    // link. The store has no source for ex:draft, so the data stays empty.
+    const data = await getShapeData(ex("DraftShape"), ex("draft"), shapes);
+    expect(data.size).toBe(0);
   });
 });

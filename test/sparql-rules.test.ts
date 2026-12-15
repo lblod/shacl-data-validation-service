@@ -1,16 +1,10 @@
 import type { DatasetCore } from "@rdfjs/types";
 import { sparqlEscapeUri } from "mu";
 import rdf from "rdf-ext";
-import { beforeAll, describe, expect, test, vi } from "vitest";
-import { getShapeData } from "../lib/resource-retrieval";
+import { beforeAll, describe, expect, test } from "vitest";
 import { generateSparqlRuleQueries } from "../lib/sparql-generation";
 import { initValidationShapes } from "../lib/validation-shapes";
-import { ex, loadFixture, withoutWhitespace } from "./helpers";
-import { store } from "./store";
-
-vi.mock("@lblod/mu-auth-sudo", async () => ({
-  querySudo: (await import("./store")).runOnStore,
-}));
+import { ex, withoutWhitespace } from "./helpers";
 
 const FIXTURES = "test/fixtures/sparql-rules/";
 
@@ -18,10 +12,15 @@ let shapes: DatasetCore;
 
 beforeAll(async () => {
   shapes = await initValidationShapes(FIXTURES + "validation-shapes/");
-  store.data = rdf.dataset();
-  await loadFixture(FIXTURES, "data.ttl", store.data);
 });
 
+/*
+ * generateSparqlRuleQueries gives the CONSTRUCT queries of the SPARQL rules
+ * (sh:rule) of the shapes: one per rule and focus node, with $this replaced by
+ * the focus node and the prefixes of sh:prefixes declared before the query.
+ * The tests compare the generated queries with the expected ones, without
+ * running them. They also check that it throws an error on invalid input.
+ */
 describe("generateSparqlRuleQueries", () => {
   test("bind $this to the focus node", () => {
     const focusNode = ex("document");
@@ -119,29 +118,5 @@ PREFIX ex: <http://example.org/> PREFIX dct: <http://purl.org/dc/terms/> CONSTRU
         focusNodes: [focusNode],
       }),
     ).toThrow(error);
-  });
-});
-
-describe("getShapeData", () => {
-  test("adds the triples the shape's SPARQL rules construct", async () => {
-    // The store has only a link for ex:document; its SPARQL rule constructs
-    // the source from it. Not the source of otherDocument, which has a link
-    // as well.
-    const data = await getShapeData(
-      ex("DocumentShape"),
-      ex("document"),
-      shapes,
-    );
-    expect(data.toString()).toBe(
-      "<http://example.org/document> <http://example.org/source> <http://example.org/page> .\n",
-    );
-  });
-
-  test("adds nothing for a shape without SPARQL rules", async () => {
-    // ex:draft links to a page too, just like ex:document. DraftShape checks
-    // for a source as well, but has no SPARQL rule to construct one from the
-    // link. The store has no source for ex:draft, so the data stays empty.
-    const data = await getShapeData(ex("DraftShape"), ex("draft"), shapes);
-    expect(data.size).toBe(0);
   });
 });

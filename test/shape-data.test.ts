@@ -5,17 +5,11 @@ import rdf from "rdf-ext";
 import { beforeAll, describe, expect, test } from "vitest";
 import { validateFocusNode } from "../lib/engine";
 import { generateConstructQuery } from "../lib/sparql-generation";
-import { readFile } from "../util/config";
-import { insertContentInDataset } from "../util/rdf-ext-helpers";
-import { ex } from "./helpers";
+import { ex, loadFixture } from "./helpers";
 
 const FIXTURES = "test/fixtures/shape-data/";
 const TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const SUB_CLASS_OF = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
-
-async function loadFixture(name: string, dataset) {
-  return insertContentInDataset(await readFile(FIXTURES + name), dataset);
-}
 
 describe("generateConstructQuery", () => {
   const shapes = rdf.dataset();
@@ -29,7 +23,7 @@ describe("generateConstructQuery", () => {
   }
 
   beforeAll(async () => {
-    await loadFixture("shapes.ttl", shapes);
+    await loadFixture(FIXTURES, "shapes.ttl", shapes);
   });
 
   test.each([
@@ -290,7 +284,7 @@ describe("validateFocusNode", () => {
   const data = rdf.dataset();
 
   beforeAll(async () => {
-    await loadFixture("data.ttl", data);
+    await loadFixture(FIXTURES, "data.ttl", data);
   });
 
   // The triples a generated query retrieves from the data
@@ -305,7 +299,7 @@ describe("validateFocusNode", () => {
 
   test("gives the same validation result as the full data", async () => {
     const validationShapes = rdf.dataset();
-    await loadFixture("validation-shapes.ttl", validationShapes);
+    await loadFixture(FIXTURES, "validation-shapes.ttl", validationShapes);
     const shape = rdf.namedNode(ex("PersonShape"));
     const focusNodes = [ex("validPerson"), ex("invalidPerson")];
 
@@ -349,7 +343,7 @@ describe("validateFocusNode", () => {
 
   test("doesn't validate other resources the target selects in the data", async () => {
     const validationShapes = rdf.dataset();
-    await loadFixture("validation-shapes.ttl", validationShapes);
+    await loadFixture(FIXTURES, "validation-shapes.ttl", validationShapes);
     const shape = rdf.namedNode(ex("OrganizationShape"));
     const focusNode = rdf.namedNode(ex("childOrganization"));
 
@@ -381,7 +375,7 @@ describe("validateFocusNode", () => {
 
   test("validates a focus node without any retrieved data", async () => {
     const validationShapes = rdf.dataset();
-    await loadFixture("validation-shapes.ttl", validationShapes);
+    await loadFixture(FIXTURES, "validation-shapes.ttl", validationShapes);
     // ex:CompanyShape requires a name
     const report = await validateFocusNode(
       rdf.dataset(),

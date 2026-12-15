@@ -11,9 +11,7 @@ import {
 } from "../lib/rules";
 import { validateResource } from "../lib/validation";
 import { initValidationShapes } from "../lib/validation-shapes";
-import { readFile } from "../util/config";
-import { insertContentInDataset } from "../util/rdf-ext-helpers";
-import { ex } from "./helpers";
+import { ex, loadFixture } from "./helpers";
 import { store } from "./store";
 
 vi.mock("@lblod/mu-auth-sudo", async () => ({
@@ -21,10 +19,6 @@ vi.mock("@lblod/mu-auth-sudo", async () => ({
 }));
 
 const FIXTURES = "test/fixtures/rules/";
-
-async function loadFixture(name: string, dataset) {
-  return insertContentInDataset(await readFile(FIXTURES + name), dataset);
-}
 
 function values(terms) {
   return [...terms].map((term) => term.value).sort();
@@ -37,7 +31,7 @@ beforeAll(async () => {
   await initValidationShapes(FIXTURES + "validation-shapes/");
   rules = await initRules(FIXTURES + "rules/");
   store.data = rdf.dataset();
-  await loadFixture("data.ttl", store.data);
+  await loadFixture(FIXTURES, "data.ttl", store.data);
 });
 
 describe("rulesForResource", () => {

@@ -3,6 +3,7 @@ import type { DatasetCore } from "@rdfjs/types";
 import { Readable } from "node:stream";
 import rdf from "rdf-ext";
 import { beforeAll, describe, expect, test, vi } from "vitest";
+import { VALIDATION_SHAPE_PREDICATE } from "../constants";
 import { resourceExists } from "../lib/resource-retrieval";
 import { initRules, matchingFocusNodes } from "../lib/rules";
 import { generateFocusNodeQuery } from "../lib/sparql-generation";
@@ -18,6 +19,15 @@ import { store } from "./store";
 
 vi.mock("@lblod/mu-auth-sudo", async () => ({
   querySudo: (await import("./store")).runOnStore,
+}));
+
+// VALIDATE_ONLY_ONCE as the tests set it
+const settings = vi.hoisted(() => ({ validateOnlyOnce: true }));
+vi.mock("../env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../env")>()),
+  get VALIDATE_ONLY_ONCE() {
+    return settings.validateOnlyOnce;
+  },
 }));
 
 const FIXTURES = "test/fixtures/shape-targets/";
@@ -189,6 +199,35 @@ describe("validateShape", () => {
   });
 });
 
+// The data with a report in the report graph about the resource for the shape
+function withReport(data: DatasetCore, resource: string, shape: string) {
+  const report = rdf.blankNode();
+  const graph = rdf.namedNode(
+    "http://mu.semte.ch/graphs/shacl-validation-reports",
+  );
+  return rdf.dataset([
+    ...data,
+    rdf.quad(
+      report,
+      rdf.namedNode("http://www.w3.org/1999/02/22-rdf-syntax-ns#type"),
+      rdf.namedNode("http://www.w3.org/ns/shacl#ValidationReport"),
+      graph,
+    ),
+    rdf.quad(
+      report,
+      rdf.namedNode("http://purl.org/dc/terms/subject"),
+      rdf.namedNode(ex(resource)),
+      graph,
+    ),
+    rdf.quad(
+      report,
+      rdf.namedNode(VALIDATION_SHAPE_PREDICATE),
+      rdf.namedNode(ex(shape)),
+      graph,
+    ),
+  ]);
+}
+
 describe("validateResource", () => {
   test("gives a report per shape the rules link to", async () => {
     store.data = resource("audited");
@@ -207,7 +246,43 @@ describe("validateResource", () => {
     expect(await validateResource(ex("other"))).toEqual({
       results: [],
       errors: [],
+      skipped: [],
     });
+  });
+
+  test("skips a shape with a report about the resource", async () => {
+    store.data = withReport(
+      resource("audited"),
+      "audited",
+      "AuditedAuthorShape",
+    );
+    const { results, errors, skipped } = await validateResource(ex("audited"));
+    expect(results.map(({ shape }) => shape.value)).toEqual([
+      ex("AuditedTitleShape"),
+    ]);
+    expect(skipped.map((shape) => shape.value)).toEqual([
+      ex("AuditedAuthorShape"),
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  test("validates again without VALIDATE_ONLY_ONCE", async () => {
+    store.data = withReport(
+      resource("audited"),
+      "audited",
+      "AuditedAuthorShape",
+    );
+    settings.validateOnlyOnce = false;
+    try {
+      const { results, skipped } = await validateResource(ex("audited"));
+      expect(results.map(({ shape }) => shape.value).sort()).toEqual([
+        ex("AuditedAuthorShape"),
+        ex("AuditedTitleShape"),
+      ]);
+      expect(skipped).toEqual([]);
+    } finally {
+      settings.validateOnlyOnce = true;
+    }
   });
 });
 

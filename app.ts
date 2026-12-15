@@ -57,8 +57,8 @@ async function handleResource(namedNode: NamedNodeExt): Promise<void> {
     return;
   }
 
-  const { results, errors } = await validateResource(namedNode.value);
-  if (!results.length && !errors.length) {
+  const { results, errors, skipped } = await validateResource(namedNode.value);
+  if (!results.length && !errors.length && !skipped.length) {
     logInfo(`No rule applies to resource ${namedNode}`);
   }
 
@@ -72,7 +72,7 @@ async function handleResource(namedNode: NamedNodeExt): Promise<void> {
     // NOTE (24/11/2026): While processing the report for insertion, its
     // dataset may be modified.  Therefore, the report should be written to
     // a file before inserting it in the triplestore.
-    await insertReport(report, namedNode);
+    await insertReport(report, namedNode, shape);
 
     if (report.conforms) {
       logInfo(`Resource ${namedNode} conforms to ${shape.value}`);
@@ -81,6 +81,11 @@ async function handleResource(namedNode: NamedNodeExt): Promise<void> {
         `Resource ${namedNode} doesn't conform to ${shape.value}, see report for result`,
       );
     }
+  }
+  for (const shape of skipped) {
+    logInfo(
+      `Resource ${namedNode} already has a report for ${shape.value}, skipped`,
+    );
   }
   for (const { shape, error } of errors) {
     console.error(

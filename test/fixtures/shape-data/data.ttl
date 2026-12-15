@@ -21,3 +21,14 @@ ex:childOrganization a ex:ValidatedOrganization ;
 
 ex:parentOrganization a ex:ValidatedOrganization ;
   ex:name "Parent" .
+
+# Documents with a link to their source, from which ex:DocumentShape's SPARQL
+# rule constructs the source
+ex:document a ex:Document ;
+  ex:link <http://example.org/page#part> .
+
+ex:otherDocument a ex:Document ;
+  ex:link <http://example.org/otherPage#part> .
+
+ex:draft a ex:Draft ;
+  ex:link <http://example.org/page#part> .

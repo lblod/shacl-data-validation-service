@@ -32,8 +32,10 @@ export async function runOnStore(query: string) {
     { match: (...args) => Readable.from(store.data?.match(...args) ?? []) },
   ];
   const engine = new QueryEngine();
-  if (query.trimStart().startsWith("CONSTRUCT")) {
-    const quads = await (await engine.queryQuads(query, { sources })).toArray();
+  // By its result: a CONSTRUCT can start with PREFIX declarations
+  const result = await engine.query(query, { sources });
+  if (result.resultType === "quads") {
+    const quads = await (await result.execute()).toArray();
     return {
       results: {
         bindings: quads.map((quad) => ({
@@ -44,9 +46,10 @@ export async function runOnStore(query: string) {
       },
     };
   }
-  const bindings = await (
-    await engine.queryBindings(query, { sources })
-  ).toArray();
+  if (result.resultType !== "bindings") {
+    throw new Error(`Unexpected ${result.resultType} result of ${query}`);
+  }
+  const bindings = await (await result.execute()).toArray();
   return {
     results: {
       bindings: bindings.map((binding) =>

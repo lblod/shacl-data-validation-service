@@ -207,6 +207,7 @@ describe("validateResource", () => {
     expect(await validateResource(ex("other"))).toEqual({
       results: [],
       errors: [],
+      skipped: [],
     });
   });
 });

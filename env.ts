@@ -23,6 +23,13 @@ export const REPORT_DEBUG_RESULTS = envvar
   .default("false")
   .asBool();
 
+// Whether a resource is validated against a validation shape only once: a
+// shape with a report about the resource in the report graph is skipped
+export const VALIDATE_ONLY_ONCE = envvar
+  .get("VALIDATE_ONLY_ONCE")
+  .default("true")
+  .asBool();
+
 export const ENABLE_TEST_API = envvar
   .get("ENABLE_TEST_API")
   .default("false")

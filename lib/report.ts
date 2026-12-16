@@ -1,10 +1,13 @@
+import { querySudo as query } from "@lblod/mu-auth-sudo";
+import type { Term } from "@rdfjs/types";
 import envvar from "env-var";
 import type { NodeObject } from "jsonld";
 import jsonld from "jsonld";
-import { uuid } from "mu";
+import { sparqlEscapeUri, uuid } from "mu";
 import { readFileSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import rdf from "rdf-ext";
+import { PREDICATES, TYPES } from "../constants";
 import { localName } from "../util/iri";
 import { insertDataset } from "../util/insert";
 import { getValidationShape } from "./validation-shapes";
@@ -30,22 +33,6 @@ const REPORT_FORMAT = envvar
   .asEnum(["n-triples", "json-ld"]);
 
 const EXTENSIONS = { "n-triples": "nt", "json-ld": "jsonld" };
-
-// TODO: Overlap with similar constant in rules
-const PREDICATES = {
-  CREATED: rdf.namedNode("http://purl.org/dc/terms/created"),
-  RESULT: rdf.namedNode("http://www.w3.org/ns/shacl#result"),
-  RESULT_PATH: rdf.namedNode("http://www.w3.org/ns/shacl#resultPath"),
-  SOURCE_SHAPE: rdf.namedNode("http://www.w3.org/ns/shacl#sourceShape"),
-  SUBJECT: rdf.namedNode("http://purl.org/dc/terms/subject"),
-  TYPE: rdf.namedNode("http://www.w3.org/1999/02/22-rdf-syntax-ns#type"),
-  UUID: rdf.namedNode("http://mu.semte.ch/vocabularies/core/uuid"),
-};
-
-const TYPES = {
-  REPORT: rdf.namedNode("http://www.w3.org/ns/shacl#ValidationReport"),
-  RESULT: rdf.namedNode("http://www.w3.org/ns/shacl#ValidationResult"),
-};
 
 /**
  * Replace each occurrence of oldTerm as subject or object by newTerm in the
@@ -176,7 +163,7 @@ function processShapeResources(
   }
 }
 
-function processReportDataset(report, validatedResource) {
+function processReportDataset(report, validatedResource, shape: Term) {
   // NOTE (25/11/2026): This processing modifies the report's dataset so we make
   // a clone first.
   const dataset = report.dataset.clone();
@@ -198,6 +185,9 @@ function processReportDataset(report, validatedResource) {
     // Link report to the validated resource so we can keep track of which
     // resources have been validated.
     dataset.add(rdf.quad(reportNode, PREDICATES.SUBJECT, validatedResource));
+    // and to the validation shape, so the resource isn't validated against it
+    // again, see hasReport
+    dataset.add(rdf.quad(reportNode, PREDICATES.VALIDATION_SHAPE, shape));
 
     // Add report creation date triple
     const now = new Date().toISOString();
@@ -271,10 +261,26 @@ function processReportDataset(report, validatedResource) {
   return dataset;
 }
 
-export async function insertReport(report, validatedResource) {
-  const dataset = processReportDataset(report, validatedResource);
+export async function insertReport(report, validatedResource, shape: Term) {
+  const dataset = processReportDataset(report, validatedResource, shape);
 
   await insertDataset(dataset, REPORT_GRAPH);
+}
+
+/*
+ * Whether the report graph has a report about the resource for the validation
+ * shape: the resource is then not validated against it again.
+ */
+export async function hasReport(uri: string, shape: Term) {
+  const result = await query(`
+    SELECT ?report WHERE {
+      GRAPH ${sparqlEscapeUri(REPORT_GRAPH)} {
+        ?report a ${sparqlEscapeUri(TYPES.REPORT.value)} ;
+          ${sparqlEscapeUri(PREDICATES.SUBJECT.value)} ${sparqlEscapeUri(uri)} ;
+          ${sparqlEscapeUri(PREDICATES.VALIDATION_SHAPE.value)} ${sparqlEscapeUri(shape.value)} .
+      }
+    } LIMIT 1`);
+  return (result?.results.bindings.length ?? 0) > 0;
 }
 
 function timestamp() {

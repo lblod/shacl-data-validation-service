@@ -1,11 +1,7 @@
 import { querySudo as query } from "@lblod/mu-auth-sudo";
 import type { DatasetCore } from "@rdfjs/types";
 import rdf from "rdf-ext";
-import {
-  BindingType,
-  PREFIXES,
-  VALIDATION_SHAPE_PREDICATE,
-} from "../constants";
+import { BindingType, PREDICATES, PREFIXES } from "../constants";
 import { listFiles, readFile } from "../util/config";
 import {
   checkReferencedShapes,
@@ -48,7 +44,8 @@ export async function initRules(folder = RULES_FOLDER) {
 }
 
 /*
- * Every rule links to at least one validation shape using VALIDATION_SHAPE_PREDICATE.
+ * Every rule links to at least one validation shape using
+ * PREDICATES.VALIDATION_SHAPE.
  * Each validation shape must be loaded in the local store.
  */
 export function checkRules(rules: DatasetCore) {
@@ -65,10 +62,7 @@ export function checkRules(rules: DatasetCore) {
     rdf.namedNode(PREFIXES.sh + "NodeShape"),
   );
   for (const { subject } of nodeShapes) {
-    const links = rules.match(
-      subject,
-      rdf.namedNode(VALIDATION_SHAPE_PREDICATE),
-    );
+    const links = rules.match(subject, PREDICATES.VALIDATION_SHAPE);
     if (!referred.has(subject) && !links.size) withoutShape.push(subject.value);
   }
   if (withoutShape.length) {
@@ -78,7 +72,7 @@ export function checkRules(rules: DatasetCore) {
   }
 
   const missing = [];
-  const links = rules.match(null, rdf.namedNode(VALIDATION_SHAPE_PREDICATE));
+  const links = rules.match(null, PREDICATES.VALIDATION_SHAPE);
   for (const { subject: rule, object: shape } of links) {
     if (!hasValidationShape(shape)) {
       missing.push(`${shape.value} (from ${rule.value})`);
@@ -93,7 +87,7 @@ export function checkRules(rules: DatasetCore) {
 
 function listRules() {
   const rules = rdf.termSet();
-  const links = RULES.match(null, rdf.namedNode(VALIDATION_SHAPE_PREDICATE));
+  const links = RULES.match(null, PREDICATES.VALIDATION_SHAPE);
   for (const { subject } of links) rules.add(subject);
   return rules;
 }
@@ -150,7 +144,7 @@ export async function rulesForResource(uri: string) {
 export function validationShapesOfRules(rules) {
   const shapes = rdf.termSet();
   for (const rule of rules) {
-    const linked = getObjects(RULES, rule, VALIDATION_SHAPE_PREDICATE);
+    const linked = getObjects(RULES, rule, PREDICATES.VALIDATION_SHAPE.value);
     for (const shape of linked) shapes.add(shape);
   }
   return shapes;

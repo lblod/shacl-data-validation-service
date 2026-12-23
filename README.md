@@ -177,6 +177,7 @@ When writing a SPARQL rule:
 |MAX_SHAPE_DEPTH     |How many levels deep shapes can be nested.  The service doesn't start when a shape is nested deeper.                               |10                                                 |
 |QUEUE_POLL_INTERVAL |The number of milliseconds to wait before rechecking the queue.                                                                    |100                                                |
 |REPORT_DEBUG_RESULTS|Whether reports also hold a result for each passed validation, with severity `shn:Debug`.  Resources that conform get a report too.|false                                              |
+|VALIDATE_ONLY_ONCE  |Whether a resource is validated against a validation shape only once, see below.                                                   |true                                               |
 |REPORT_FORMAT       |The format of the report files: "n-triples" or "json-ld"                                                                           |n-triples                                          |
 |INSERT_BATCH_SIZE   |The maximum number of triples written into the store in a single `INSERT` query                                                    |100                                                |
 |SLEEP_BETWEEN_QUERIES|The minimum number of milliseconds between the end of a query on the triplestore and the start of the next one                    |1000                                               |
@@ -186,6 +187,8 @@ When writing a SPARQL rule:
 
 > [!NOTE]
 > The `MAX_REPORTS` environment variable only affects the amount of report files kept, not the number of reports kept in the `REPORT_GRAPH`.   If you want to periodically remove old or outdated reports from the triplestore consider using the [db-cleanup-service](https://github.com/lblod/db-cleanup-service).
+
+With `VALIDATE_ONLY_ONCE` set, which is the default, a resource is validated against a validation shape only once.  Each report in the `REPORT_GRAPH` links to the validated resource with `dcterms:subject` and to its validation shape with `ext:validationShape`.  When such a report exists, the shape is skipped for that resource, also for delta messages.  Whether a shape is skipped depends only on the URIs of the resource and of the validation shape, not on the rules: giving a rule a new URI doesn't validate a resource again.  To validate a resource again after a validation shape changes, give the shape a new URI and link the rules to it, or remove the report from the `REPORT_GRAPH`.  Reports without the `ext:validationShape` link are not taken into account.  Without `VALIDATE_ONLY_ONCE`, every validation validates the resource again and adds a new report.
 
 ## Methodology
 A resource is handled in two phases: first, the rules are selected that target the resource (using a combination of a generated SELECT query and validation), and second, the resource gets validated with the validation shapes that are linked with the selected rules. Both phases retrieve the data of the resource with the same generated CONSTRUCT queries and validate it with the same validator.

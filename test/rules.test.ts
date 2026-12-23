@@ -1,7 +1,7 @@
 import type { DatasetCore } from "@rdfjs/types";
 import rdf from "rdf-ext";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
-import { VALIDATION_SHAPE_PREDICATE } from "../constants";
+import { PREDICATES } from "../constants";
 import {
   checkRules,
   initRules,
@@ -146,7 +146,11 @@ describe("checkRules", () => {
   });
 
   test("rejects a link to a validation shape that isn't loaded", () => {
-    add(ex("ActiveRule"), VALIDATION_SHAPE_PREDICATE, ex("MissingShape"));
+    add(
+      ex("ActiveRule"),
+      PREDICATES.VALIDATION_SHAPE.value,
+      ex("MissingShape"),
+    );
     expect(() => checkRules(rules)).toThrow(/MissingShape/);
   });
 

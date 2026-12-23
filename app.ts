@@ -11,6 +11,7 @@ import { validateResource } from "./lib/validation";
 import { initRules } from "./lib/rules";
 import { initValidationShapes } from "./lib/validation-shapes";
 import { listUniqueSubjects } from "./util/delta-message";
+import { logInfo } from "./util/log";
 import * as env from "./env";
 import { SubjectQueue } from "./queue";
 
@@ -87,10 +88,6 @@ app.post(
   },
 );
 
-function logInfo(message: string) {
-  if (env.LOGLEVEL === "info") console.log(`\n>> INFO: ${message}`);
-}
-
 /*
  * Validates a resource against the validation shapes of the rules that apply
  * to it. Writes a report for each validation shape it doesn't conform to, or
@@ -104,10 +101,7 @@ async function handleResource(namedNode: NamedNodeExt): Promise<void> {
     return;
   }
 
-  const { results, errors } = await validateResource(namedNode.value);
-  if (!results.length && !errors.length) {
-    logInfo(`No rule applies to resource ${namedNode}`);
-  }
+  const { results, errors, skipped } = await validateResource(namedNode.value);
 
   for (const { shape, report } of results) {
     // With REPORT_DEBUG_RESULTS, a resource that conforms gets its report of
@@ -119,7 +113,7 @@ async function handleResource(namedNode: NamedNodeExt): Promise<void> {
     // NOTE (24/11/2026): While processing the report for insertion, its
     // dataset may be modified.  Therefore, the report should be written to
     // a file before inserting it in the triplestore.
-    await insertReport(report, namedNode);
+    await insertReport(report, namedNode, shape);
 
     if (report.conforms) {
       logInfo(`Resource ${namedNode} conforms to ${shape.value}`);
@@ -129,16 +123,22 @@ async function handleResource(namedNode: NamedNodeExt): Promise<void> {
       );
     }
   }
+  for (const shape of skipped) {
+    logInfo(
+      `Resource ${namedNode} already has a report for ${shape.value}, skipped`,
+    );
+  }
   for (const { shape, error } of errors) {
     console.error(
       `\n>> ERROR: Validation of ${namedNode} against ${shape.value} failed:`,
       error,
     );
   }
-  if (results.length || errors.length) {
+  if (results.length || errors.length || skipped.length) {
     logInfo(
       `Validated ${namedNode} against ${results.length} shape(s)` +
-        (errors.length ? `, failed for ${errors.length} shape(s)` : ""),
+        (errors.length ? `, failed for ${errors.length} shape(s)` : "") +
+        (skipped.length ? `, skipped ${skipped.length} shape(s)` : ""),
     );
   }
 }

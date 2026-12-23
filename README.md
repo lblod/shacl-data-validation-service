@@ -132,6 +132,43 @@ ext:hasLabel a sh:PropertyShape ;
 
 For more information on defining SHACL node shapes see the [SHACL](https://www.w3.org/TR/shacl/) recommendation or the example files in the configuration folder.
 
+#### Message variables
+A `sh:message` can contain variables, which the service fills in:
+- `{$value}`: the value that failed the validation;
+- `{$name}`: the values of a property of that value.  List the property with `ext:messagePath` on the same shape as the message.  The name of the variable is the last part of the property IRI, following the last `/` or `#`: `ex:oldStreet` gives `{$oldStreet}`.
+
+You can also write `{?name}` instead of `{$name}`.
+
+For example:
+
+```ttl
+@prefix ex: <http://example.org/> .
+
+ext:addressShape a sh:NodeShape ;
+  sh:property [
+    sh:path ex:address ;
+    sh:node ext:withoutOldStreet ;
+    sh:message "Address {$value} still has the old street {$oldStreet}"@en ;
+    ext:messagePath ex:oldStreet
+  ] .
+
+ext:withoutOldStreet a sh:NodeShape ;
+  sh:property [
+    sh:path ex:oldStreet ;
+    sh:maxCount 0
+  ] .
+```
+
+When a resource has address `ex:address1`, and that address still has an `ex:oldStreet`:
+- `{$value}` → `ex:address1`;
+- `{$oldStreet}` → the `ex:oldStreet` values of `ex:address1` in the data.
+
+Good to know:
+- Several values are sorted and separated by `, `.
+- Only the data of the shape is used: the triples along its paths, and the triples its [SPARQL rules](#sparql-rules) construct.  So the property must be on a path of the shape, like `ex:oldStreet` in `ext:withoutOldStreet`, or be constructed by a SPARQL rule.  Otherwise the variable is empty.
+- A variable the service doesn't know, e.g. a typo, stays in the message as it is.
+- The SHACL engine itself fills the parameters of the constraint, e.g. `{$minCount}`.
+
 ### Environment variables.
 
 |Name               |Description                                                                                                         |Default value|

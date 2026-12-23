@@ -12,11 +12,11 @@ import {
 } from "./validation-shapes";
 
 /*
- * Fills the variables of the result messages: {?value} with the value of the
- * result, and {?name} with the values the value has in the data for each
- * property the shape lists with ext:messagePath, by the local name of the
- * property, e.g. {?nameVariable}. SHACL only fills the parameters
- * of the constraint.
+ * Fills the variables of the result messages (or with ? instead of $):
+ * {$value} with the value of the result, and {$name} with the values the
+ * value has in the data for each property the shape lists with
+ * ext:messagePath, by the local name of the property, e.g. {$nameVariable}.
+ * The shacl-engine only fills the parameters of the constraint.
  */
 function fillMessageVariables(report, shapes, data) {
   const dataset = report.dataset;
@@ -45,7 +45,7 @@ function fillMessageVariables(report, shapes, data) {
     const messages = [...dataset.match(result, resultMessage)];
     for (const quad of messages) {
       const message = quad.object.value.replace(
-        /\{\?(\w+)\}/g,
+        /\{[?$](\w+)\}/g,
         (variable, name) => variables[name] ?? variable,
       );
       if (message === quad.object.value) continue;

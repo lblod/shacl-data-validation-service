@@ -9,6 +9,7 @@ import { validateResource } from "./lib/validation";
 import { initRules } from "./lib/rules";
 import { initValidationShapes } from "./lib/validation-shapes";
 import { listUniqueSubjects } from "./util/delta-message";
+import { logInfo } from "./util/log";
 import * as env from "./env";
 import { SubjectQueue } from "./queue";
 
@@ -40,10 +41,6 @@ app.post(
   },
 );
 
-function logInfo(message: string) {
-  if (env.LOGLEVEL === "info") console.log(`\n>> INFO: ${message}`);
-}
-
 /*
  * Validates a resource against the validation shapes of the rules that apply
  * to it. Writes a report for each validation shape it doesn't conform to, or
@@ -58,9 +55,6 @@ async function handleResource(namedNode: NamedNodeExt): Promise<void> {
   }
 
   const { results, errors, skipped } = await validateResource(namedNode.value);
-  if (!results.length && !errors.length && !skipped.length) {
-    logInfo(`No rule applies to resource ${namedNode}`);
-  }
 
   for (const { shape, report } of results) {
     // With REPORT_DEBUG_RESULTS, a resource that conforms gets its report of

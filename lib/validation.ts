@@ -2,6 +2,7 @@ import type { DatasetCore, Term } from "@rdfjs/types";
 import rdf from "rdf-ext";
 import * as env from "../env";
 import type { ValidationReport } from "../types";
+import { logInfo } from "../util/log";
 import { validateFocusNode } from "./engine";
 import { hasReport } from "./report";
 import { rulesForResource, validationShapesOfRules } from "./rules";
@@ -29,17 +30,21 @@ export async function validateShape(
  * each validated shape in results, and each shape whose validation failed with
  * its error in errors. With VALIDATE_ONLY_ONCE, a shape with a report about the
  * resource in the report graph is skipped, without retrieving its data, and
- * returned in skipped. No rule applies to a resource that doesn't exist, so
- * all three are empty.
+ * returned in skipped. When no rule applies to the resource, that is logged
+ * and all three are empty. No rule applies to a resource that doesn't exist.
  */
 export async function validateResource(uri: string) {
   const focusNode = rdf.namedNode(uri);
   const results = [];
   const errors = [];
   const skipped = [];
+  const rules = await rulesForResource(uri);
+  if (!rules.size) {
+    logInfo(`No rule applies to resource ${uri}`);
+  }
   // In series: one query at a time on the store, and a failing shape doesn't
   // stop the others
-  const shapes = validationShapesOfRules(await rulesForResource(uri));
+  const shapes = validationShapesOfRules(rules);
   for (const shape of shapes) {
     try {
       const skipValidation =

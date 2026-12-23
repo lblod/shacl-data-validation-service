@@ -1,4 +1,3 @@
-import { querySudo as query } from "@lblod/mu-auth-sudo";
 import type { Term } from "@rdfjs/types";
 import envvar from "env-var";
 import type { NodeObject } from "jsonld";
@@ -10,6 +9,7 @@ import rdf from "rdf-ext";
 import { PREDICATES, TYPES } from "../constants";
 import { localName } from "../util/iri";
 import { insertDataset } from "../util/insert";
+import { queryWithSleep } from "../util/query";
 import { getValidationShape } from "./validation-shapes";
 import { shapeWithReferencedShapes } from "../util/rdf-ext-helpers";
 
@@ -272,7 +272,7 @@ export async function insertReport(report, validatedResource, shape: Term) {
  * shape: the resource is then not validated against it again.
  */
 export async function hasReport(uri: string, shape: Term) {
-  const result = await query(`
+  const result = await queryWithSleep(`
     SELECT ?report WHERE {
       GRAPH ${sparqlEscapeUri(REPORT_GRAPH)} {
         ?report a ${sparqlEscapeUri(TYPES.REPORT.value)} ;

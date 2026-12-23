@@ -93,10 +93,11 @@ async function handleResource(namedNode: NamedNodeExt): Promise<void> {
       error,
     );
   }
-  if (results.length || errors.length) {
+  if (results.length || errors.length || skipped.length) {
     logInfo(
       `Validated ${namedNode} against ${results.length} shape(s)` +
-        (errors.length ? `, failed for ${errors.length} shape(s)` : ""),
+        (errors.length ? `, failed for ${errors.length} shape(s)` : "") +
+        (skipped.length ? `, skipped ${skipped.length} shape(s)` : ""),
     );
   }
 }

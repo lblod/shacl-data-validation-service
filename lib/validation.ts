@@ -42,13 +42,15 @@ export async function validateResource(uri: string) {
   const shapes = validationShapesOfRules(await rulesForResource(uri));
   for (const shape of shapes) {
     try {
-      if (env.VALIDATE_ONLY_ONCE && (await hasReport(uri, shape))) {
+      const skipValidation =
+        env.VALIDATE_ONLY_ONCE && (await hasReport(uri, shape));
+      if (skipValidation) {
         skipped.push(shape);
-        continue;
+      } else {
+        const data = await getValidationShapeData(shape, uri);
+        const report = await validateShape(data, shape, focusNode);
+        results.push({ shape, report });
       }
-      const data = await getValidationShapeData(shape, uri);
-      const report = await validateShape(data, shape, focusNode);
-      results.push({ shape, report });
     } catch (error) {
       errors.push({ shape, error });
     }

@@ -41,22 +41,23 @@ function fillMessageVariables(report, shapes, data) {
       variables[name] = values.sort().join(", ");
     }
 
-    // A copy, as the loop replaces the messages in the dataset
-    const messages = [...dataset.match(result, resultMessage)];
-    for (const quad of messages) {
-      const message = quad.object.value.replace(
+    // An array, so the loop can replace the messages in the dataset
+    const messages = getObjects(dataset, result, PREFIXES.sh + "resultMessage");
+    for (const message of messages) {
+      const filled = message.value.replace(
         /\{[?$](\w+)\}/g,
         (variable, name) => variables[name] ?? variable,
       );
-      if (message === quad.object.value) continue;
-      dataset.delete(quad);
-      dataset.add(
-        rdf.quad(
-          result,
-          resultMessage,
-          rdf.literal(message, quad.object.language || undefined),
-        ),
-      );
+      if (filled !== message.value) {
+        dataset.delete(rdf.quad(result, resultMessage, message));
+        dataset.add(
+          rdf.quad(
+            result,
+            resultMessage,
+            rdf.literal(filled, message.language || undefined),
+          ),
+        );
+      }
     }
   }
 }

@@ -149,7 +149,7 @@ For more information on defining SHACL node shapes see the [SHACL](https://www.w
 |REPORT_DEBUG_RESULTS|Whether reports also hold a result for each passed validation, with severity `shn:Debug`.  Resources that conform get a report too.|false                                              |
 |REPORT_FORMAT       |The format of the report files: "n-triples" or "json-ld"                                                                           |n-triples                                          |
 |BATCH_SIZE          |The maximum number of triples written into the store in a single `INSERT` query                                                    |100                                                |
-|SLEEP_BETWEEN_QUERIES|The minimum number of milliseconds between the end of a query or insert on the triplestore and the start of the next one          |0                                                  |
+|SLEEP_BETWEEN_QUERIES|The minimum number of milliseconds between the end of a query or insert on the triplestore and the start of the next one          |1000                                               |
 |CRON_PATTERN        |The cron expression of the periodic validation of the resources the rules target, e.g. `0 2 * * *`; unset, there is none           |                                                   |
 |DISABLE_INITIAL_VALIDATION|Whether to skip the validation of every resource the rules target when the service starts                                          |true                                               |
 |TARGET_BATCH_SIZE   |The number of resources a rule selects at a time for the full validation                                                           |100                                                |

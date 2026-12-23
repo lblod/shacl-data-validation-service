@@ -14,7 +14,7 @@ export const QUEUE_POLL_INTERVAL = envvar
 // the triplestore and the start of the next one, to spread the load
 export const SLEEP_BETWEEN_QUERIES = envvar
   .get("SLEEP_BETWEEN_QUERIES")
-  .default(0)
+  .default(1000)
   .asIntPositive();
 
 // How many levels deep shapes can be nested

@@ -3,7 +3,10 @@ import { sparqlEscapeUri } from "mu";
 import rdf from "rdf-ext";
 import { updateWithSleep } from "./query";
 
-const BATCH_SIZE = envvar.get("BATCH_SIZE").default("100").asIntPositive();
+const INSERT_BATCH_SIZE = envvar
+  .get("INSERT_BATCH_SIZE")
+  .default("100")
+  .asIntPositive();
 
 export async function insertDataset(dataset, graph) {
   const batches = datasetToBatches(dataset);
@@ -32,8 +35,8 @@ function datasetToBatches(dataset) {
   const quads = Array.from(dataset);
 
   const batches = [];
-  for (let i = 0; i < quads.length; i += BATCH_SIZE) {
-    const batch = rdf.dataset(quads.slice(i, i + BATCH_SIZE));
+  for (let i = 0; i < quads.length; i += INSERT_BATCH_SIZE) {
+    const batch = rdf.dataset(quads.slice(i, i + INSERT_BATCH_SIZE));
     batches.push(batch);
   }
 

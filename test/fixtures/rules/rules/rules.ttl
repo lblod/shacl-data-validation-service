@@ -1,6 +1,7 @@
 @prefix ex: <http://example.org/> .
 @prefix ext: <http://mu.semte.ch/vocabularies/ext/> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 
 ex:ActiveRule a sh:NodeShape ;
   sh:targetClass ex:Organization ;
@@ -40,5 +41,25 @@ ex:OpenRule a sh:NodeShape ;
     sh:path ex:status ;
     sh:minCount 1 ;
     sh:or ( [ sh:hasValue ex:active ] [ sh:hasValue ex:pending ] ) ;
+  ] ;
+  ext:validationShape ex:AltLabelShape .
+
+# Requires a preferred label, which its SPARQL rule constructs from the label
+ex:PrefLabelRule a sh:NodeShape ;
+  sh:targetClass ex:Organization ;
+  sh:property [
+    sh:path skos:prefLabel ;
+    sh:minCount 1 ;
+  ] ;
+  sh:rule [
+    a sh:SPARQLRule ;
+    sh:construct """
+      PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+      PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+      CONSTRUCT {
+        $this skos:prefLabel ?label .
+      } WHERE {
+        $this rdfs:label ?label .
+      }"""
   ] ;
   ext:validationShape ex:AltLabelShape .

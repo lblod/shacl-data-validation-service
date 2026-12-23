@@ -11,9 +11,7 @@ import {
   getValidationShape,
   initValidationShapes,
 } from "../lib/validation-shapes";
-import { readFile } from "../util/config";
-import { insertContentInDataset } from "../util/rdf-ext-helpers";
-import { ex } from "./helpers";
+import { ex, loadFixture } from "./helpers";
 import { store } from "./store";
 
 vi.mock("@lblod/mu-auth-sudo", async () => ({
@@ -21,10 +19,6 @@ vi.mock("@lblod/mu-auth-sudo", async () => ({
 }));
 
 const FIXTURES = "test/fixtures/shape-targets/";
-
-async function loadFixture(name: string, dataset) {
-  return insertContentInDataset(await readFile(FIXTURES + name), dataset);
-}
 
 // The rules, for the queries generated from them
 let rules: DatasetCore;
@@ -35,7 +29,7 @@ beforeAll(async () => {
   // The rules link to the validation shapes, which are checked to be loaded
   await initValidationShapes(FIXTURES + "validation-shapes/");
   rules = await initRules(FIXTURES + "rules/");
-  await loadFixture("data.ttl", data);
+  await loadFixture(FIXTURES, "data.ttl", data);
 });
 
 describe("generateFocusNodeQuery", () => {

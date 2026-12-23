@@ -1,5 +1,5 @@
 import { querySudo, updateSudo } from "@lblod/mu-auth-sudo";
-import { setTimeout as sleep } from "node:timers/promises";
+import { setTimeout } from "node:timers/promises";
 import * as env from "../env";
 
 // When the previous query or update on the triplestore ended
@@ -21,7 +21,7 @@ export async function updateWithSleep(sparql: string) {
 
 async function withSleep<T>(run: () => Promise<T>): Promise<T> {
   const wait = previousQueryEnd + env.SLEEP_BETWEEN_QUERIES - Date.now();
-  if (wait > 0) await sleep(wait);
+  if (wait > 0) await setTimeout(wait);
   try {
     return await run();
   } finally {

@@ -1,11 +1,7 @@
-import { querySudo as query } from "@lblod/mu-auth-sudo";
-import type { DatasetCore } from "@rdfjs/types";
+import { queryWithSleep } from "../util/query";
+import type { DatasetCore, Term } from "@rdfjs/types";
 import rdf from "rdf-ext";
-import {
-  BindingType,
-  PREFIXES,
-  VALIDATION_SHAPE_PREDICATE,
-} from "../constants";
+import { PREDICATES, PREFIXES } from "../constants";
 import { listFiles, readFile } from "../util/config";
 import {
   checkReferencedShapes,
@@ -48,7 +44,8 @@ export async function initRules(folder = RULES_FOLDER) {
 }
 
 /*
- * Every rule links to at least one validation shape using VALIDATION_SHAPE_PREDICATE.
+ * Every rule links to at least one validation shape using
+ * PREDICATES.VALIDATION_SHAPE.
  * Each validation shape must be loaded in the local store.
  */
 export function checkRules(rules: DatasetCore) {
@@ -65,10 +62,7 @@ export function checkRules(rules: DatasetCore) {
     rdf.namedNode(PREFIXES.sh + "NodeShape"),
   );
   for (const { subject } of nodeShapes) {
-    const links = rules.match(
-      subject,
-      rdf.namedNode(VALIDATION_SHAPE_PREDICATE),
-    );
+    const links = rules.match(subject, PREDICATES.VALIDATION_SHAPE);
     if (!referred.has(subject) && !links.size) withoutShape.push(subject.value);
   }
   if (withoutShape.length) {
@@ -78,7 +72,7 @@ export function checkRules(rules: DatasetCore) {
   }
 
   const missing = [];
-  const links = rules.match(null, rdf.namedNode(VALIDATION_SHAPE_PREDICATE));
+  const links = rules.match(null, PREDICATES.VALIDATION_SHAPE);
   for (const { subject: rule, object: shape } of links) {
     if (!hasValidationShape(shape)) {
       missing.push(`${shape.value} (from ${rule.value})`);
@@ -91,9 +85,9 @@ export function checkRules(rules: DatasetCore) {
   }
 }
 
-function listRules() {
+export function listRules() {
   const rules = rdf.termSet();
-  const links = RULES.match(null, rdf.namedNode(VALIDATION_SHAPE_PREDICATE));
+  const links = RULES.match(null, PREDICATES.VALIDATION_SHAPE);
   for (const { subject } of links) rules.add(subject);
   return rules;
 }
@@ -112,6 +106,25 @@ async function conformsToRule(rule, uri: string) {
 }
 
 /*
+ * The distinct resources the targets of a rule select in the store, at most
+ * limit of them, without checking whether they conform to the rule. The
+ * selection is ordered, so offset selects the next ones.
+ */
+export async function selectedFocusNodes(
+  rule: string | Term,
+  options: FocusNodeQueryOptions,
+): Promise<Set<string>> {
+  const result = await queryWithSleep(
+    generateFocusNodeQuery(RULES, rule, options),
+  );
+  // The query selects distinct IRIs, in order
+  const uris = (result?.results?.bindings ?? []).map(
+    ({ focusNode }) => focusNode.value,
+  );
+  return new Set(uris);
+}
+
+/*
  * The resources a rule applies to: of the resources its targets select, at
  * most limit of them, the ones that conform to the rule. The data of each
  * resource is retrieved and validated separately, so the data of one resource
@@ -119,11 +132,7 @@ async function conformsToRule(rule, uri: string) {
  * fewer resources than the limit can match.
  */
 export async function matchingFocusNodes(rule, options: FocusNodeQueryOptions) {
-  const result = await query(generateFocusNodeQuery(RULES, rule, options));
-  // A target can select literals, which aren't resources to validate
-  const candidates = (result?.results?.bindings ?? [])
-    .filter(({ focusNode }) => focusNode?.type === BindingType.Uri)
-    .map(({ focusNode }) => focusNode.value);
+  const candidates = await selectedFocusNodes(rule, options);
 
   const matching = [];
   // In series: one query at a time on the store
@@ -150,7 +159,7 @@ export async function rulesForResource(uri: string) {
 export function validationShapesOfRules(rules) {
   const shapes = rdf.termSet();
   for (const rule of rules) {
-    const linked = getObjects(RULES, rule, VALIDATION_SHAPE_PREDICATE);
+    const linked = getObjects(RULES, rule, PREDICATES.VALIDATION_SHAPE.value);
     for (const shape of linked) shapes.add(shape);
   }
   return shapes;

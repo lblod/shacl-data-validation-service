@@ -11,9 +11,7 @@ import {
 } from "../lib/rules";
 import { validateResource } from "../lib/validation";
 import { initValidationShapes } from "../lib/validation-shapes";
-import { readFile } from "../util/config";
-import { insertContentInDataset } from "../util/rdf-ext-helpers";
-import { ex } from "./helpers";
+import { ex, loadFixture } from "./helpers";
 import { store } from "./store";
 
 vi.mock("@lblod/mu-auth-sudo", async () => ({
@@ -21,10 +19,6 @@ vi.mock("@lblod/mu-auth-sudo", async () => ({
 }));
 
 const FIXTURES = "test/fixtures/rules/";
-
-async function loadFixture(name: string, dataset) {
-  return insertContentInDataset(await readFile(FIXTURES + name), dataset);
-}
 
 function values(terms) {
   return [...terms].map((term) => term.value).sort();
@@ -37,7 +31,7 @@ beforeAll(async () => {
   await initValidationShapes(FIXTURES + "validation-shapes/");
   rules = await initRules(FIXTURES + "rules/");
   store.data = rdf.dataset();
-  await loadFixture("data.ttl", store.data);
+  await loadFixture(FIXTURES, "data.ttl", store.data);
 });
 
 describe("rulesForResource", () => {
@@ -57,6 +51,15 @@ describe("rulesForResource", () => {
       );
     },
   );
+
+  test("applies a rule when its SPARQL rule constructs the data the rule requires", async () => {
+    // ex:labelledOrg has an rdfs:label but no skos:prefLabel in the store: the
+    // SPARQL rule of ex:PrefLabelRule constructs it. The other organizations
+    // have no label, so ex:PrefLabelRule doesn't apply to them.
+    expect(values(await rulesForResource(ex("labelledOrg")))).toEqual(
+      ["PrefLabelRule", "SingleStatusRule"].map(ex),
+    );
+  });
 
   test("doesn't apply a rule to a resource its target doesn't select", async () => {
     // ex:thing conforms to ex:SingleStatusRule, which targets organizations
@@ -109,7 +112,7 @@ describe("matchingFocusNodes", () => {
 
   test("selects the resources a rule applies to", async () => {
     expect(await matchingFocusNodes(rule, { limit: 10 })).toEqual(
-      ["activeOrg", "inactiveOrg", "pendingOrg"].map(ex),
+      ["activeOrg", "inactiveOrg", "labelledOrg", "pendingOrg"].map(ex),
     );
   });
 

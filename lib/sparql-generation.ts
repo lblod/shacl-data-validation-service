@@ -800,30 +800,38 @@ class SparqlGenerator {
    * each of the focus nodes and the prefixes of sh:prefixes declared before
    * the query
    */
-  getRuleQueries(options: SparqlGenerationOptions): string[] {
+  getSparqlRuleQueries(options: SparqlGenerationOptions): string[] {
     const focusNodes = toFocusNodes(options.focusNodes) ?? [];
     const queries = [];
     for (const shape of options.shapes.map(toTerm)) {
-      const rules = this.getObjects(shape, PREFIXES.sh + "rule");
-      for (const rule of rules) {
-        // Only SPARQL rules have a sh:construct, not triple rules
-        const [construct] = this.getObjects(rule, PREFIXES.sh + "construct");
+      const sparqlRules = this.getObjects(shape, PREFIXES.sh + "rule");
+      for (const sparqlRule of sparqlRules) {
+        // TODO: reject the SPARQL rule features that aren't supported when the
+        // shapes are loaded, as part of the configuration validation: triple
+        // rules (sh:TripleRule), sh:order and sh:deactivated are skipped
+        // silently now
+        const [construct] = this.getObjects(
+          sparqlRule,
+          PREFIXES.sh + "construct",
+        );
         if (!construct) continue;
-        // Running the rule without its condition would construct triples for
-        // focus nodes it doesn't apply to
-        if (this.getObjects(rule, PREFIXES.sh + "condition").length) {
+        // Running the SPARQL rule without its condition would construct triples
+        // for focus nodes it doesn't apply to.
+        // TODO: also check this when the shapes are loaded, not only on
+        // validation
+        if (this.getObjects(sparqlRule, PREFIXES.sh + "condition").length) {
           throw new Error(
-            `SPARQL rule ${rule.value} has a sh:condition, which is not supported`,
+            `SPARQL rule ${sparqlRule.value} has a sh:condition, which is not supported`,
           );
         }
-        const prologue = this.getDeclaredPrefixes(rule)
-          .map((declaration) => `${declaration}\n`)
-          .join("");
+        const declarations = this.getDeclaredPrefixes(sparqlRule);
         for (const focusNode of focusNodes) {
           const bound = construct.value.replace(THIS_REFERENCE, () =>
             termToString(focusNode),
           );
-          queries.push(prologue + bound);
+          // The PREFIX declarations of sh:prefixes, each on its own line before
+          // the query
+          queries.push([...declarations, bound].join("\n"));
         }
       }
     }
@@ -916,15 +924,15 @@ ${renderUnion(rendered, options.graph)}
  * Generates the CONSTRUCT queries of the SPARQL rules of the given shapes, with
  * $this replaced by each of the focus nodes. Run on the store, they construct the
  * triples to add to the data before validation, e.g. to repair data the shapes
- * would otherwise reject. The graph option doesn't apply: a rule's query
+ * would otherwise reject. The graph option doesn't apply: a SPARQL rule's query
  * determines the graphs it reads from.
  */
-export function generateRuleQueries(
+export function generateSparqlRuleQueries(
   shapes: DatasetCore,
   options: SparqlGenerationOptions,
 ) {
   const sparqlGenerator = new SparqlGenerator(shapes);
-  return sparqlGenerator.getRuleQueries(options);
+  return sparqlGenerator.getSparqlRuleQueries(options);
 }
 
 /*

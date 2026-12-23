@@ -130,9 +130,42 @@ ext:hasLabel a sh:PropertyShape ;
   sh:minCount 1 .
 ```
 
+> [!IMPORTANT]
+> For property shapes with an explicit URI it is advised to use a stable URI and update it accordingly when the shapes changes.  Note that property shapes can be stored in the triplestore as part of validation reports.
+
 For more information on defining SHACL node shapes see the [SHACL](https://www.w3.org/TR/shacl/) recommendation or the example files in the configuration folder.
 
-#### Message variables
+### SPARQL rules
+A rule or a validation shape can add triples to the data of a resource before the resource is checked against it, with [SPARQL rules](https://www.w3.org/TR/shacl-af/#SPARQLRule).  This works around data that would otherwise fail a validation, for example an organization with an `rdfs:label` but no `skos:prefLabel`.  The following SPARQL rule, added to `ext:organizationShape` from above, constructs a Dutch `skos:prefLabel` from the `rdfs:label`, so the organization passes `ext:hasLabel`.
+
+```ttl
+ext:organizationShape a sh:NodeShape ;
+  sh:property ext:hasLabel ;
+  sh:rule [
+    a sh:SPARQLRule ;
+    sh:construct """
+      PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+      PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+      CONSTRUCT { $this skos:prefLabel ?prefLabel . }
+      WHERE {
+        $this rdfs:label ?label .
+        FILTER NOT EXISTS { $this skos:prefLabel ?existing . }
+        BIND(STRLANG(STR(?label), "nl") AS ?prefLabel)
+      }"""
+  ] .
+```
+
+The service runs the `sh:construct` query of each `sh:rule` of the rule or validation shape on the store, with `$this` (or `?this`) replaced by the IRI of the resource, and adds the triples it constructs to the data the resource is checked against that shape on.  Only the SPARQL rules of that shape run.  For a rule, the constructed triples count towards whether the rule applies, but the rule's targets select resources on the store's data, without them.
+
+When writing a SPARQL rule:
+- The replacement of `$this` and `?this` is done as text, everywhere in the query.  So use them only where an IRI can stand.  They can be used in the `CONSTRUCT` template, in the patterns of `WHERE`, and in `FILTER` and `BIND` expressions such as `STR($this)`.  They can't be used in the `SELECT` list of a subquery, after `AS`, in `VALUES` or in `GROUP BY`.  Other variables can have any name: each SPARQL rule runs as a separate query.
+- Declare prefixes with `PREFIX` in the query, or with `sh:prefixes` on the `sh:rule` node, like a SPARQL-based target.  Within one SPARQL rule a prefix must have one namespace.  Different SPARQL rules, and the targets, don't have to agree on their prefixes.
+- The query runs through sudo on all graphs, unless it uses `GRAPH` itself.  The triples it constructs are only added to the data of the validation, not to the store.
+- Each SPARQL rule runs on the store's data: it doesn't see the triples other SPARQL rules construct.
+- The data of a node that is only linked through a constructed triple is not retrieved.
+- Not supported: `sh:condition`, `sh:order`, `sh:deactivated` and triple rules (`sh:TripleRule`).  A shape with a `sh:condition` gives an error when a resource is validated against it; the others aren't checked yet, so don't use them.
+
+### Message variables
 A `sh:message` can contain variables, which the service fills in:
 - `{$value}`: the value that failed the validation;
 - `{$name}`: the values of a property of that value.  List the property with `ext:messagePath` on the same shape as the message.  The name of the variable is the last part of the property IRI, following the last `/` or `#`: `ex:oldStreet` gives `{$oldStreet}`.
@@ -171,15 +204,24 @@ Good to know:
 
 ### Environment variables.
 
-|Name               |Description                                                                                                         |Default value|
-|-------------------|--------------------------------------------------------------------------------------------------------------------|-------------|
-|ENABLE_TEST_API    |Whether to enable the endpoints under `/test`, these should only be used for testing and debugging during development|false        |
-|LOGLEVEL           |Level of logging to the console: "silent" or "info"                                                                 |silent       |
-|MAX_REPORTS        |The number of reports to keep.  The oldest reports are removed.                                                     |100          |
-|MAX_SHAPE_DEPTH    |How many levels deep shapes can be nested.  The service doesn't start when a shape is nested deeper.                |10           |
-|QUEUE_POLL_INTERVAL|The number of milliseconds to wait before rechecking the queue.                                                     |100          |
-|REPORT_DEBUG_RESULTS|Whether reports also hold a result for each passed validation, with severity `shn:Debug`.  Resources that conform get a report too.|false        |
-|REPORT_FORMAT      |The format of the report files: "n-triples" or "json-ld"                                                            |n-triples    |
+|Name                |Description                                                                                                                        |Default value                                      |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------|
+|REPORT_GRAPH        |The graph to which validation reports are written, every produced validation report will be inserted into this graph.              |http://mu.semte.ch/graphs/shacl-validation-reports |
+|REPORT_RESOURCE_BASE|The base URI used for resources in the validation reports.                                                                         |http://data.lblod.info/id/shacl-validation-reports/|
+|ENABLE_TEST_API     |Whether to enable the endpoints under `/test`, these should only be used for testing and debugging during development              |false                                              |
+|LOGLEVEL            |Level of logging to the console: "silent" or "info"                                                                                |silent                                             |
+|MAX_REPORTS         |The number of reports to keep.  The oldest reports are removed.                                                                    |100                                                |
+|MAX_SHAPE_DEPTH     |How many levels deep shapes can be nested.  The service doesn't start when a shape is nested deeper.                               |10                                                 |
+|QUEUE_POLL_INTERVAL |The number of milliseconds to wait before rechecking the queue.                                                                    |100                                                |
+|REPORT_DEBUG_RESULTS|Whether reports also hold a result for each passed validation, with severity `shn:Debug`.  Resources that conform get a report too.|false                                              |
+|REPORT_FORMAT       |The format of the report files: "n-triples" or "json-ld"                                                                           |n-triples                                          |
+|LOGLEVEL            |Level of logging to the console: "silent" or "info"                                                                                |silent                                             |
+|QUEUE_POLL_INTERVAL |The number of milliseconds to wait before rechecking the queue.                                                                    |100                                                |
+|BATCH_SIZE          |The maximum number of triples written into the store in a single `INSERT` query                                                    |100                                                |
+|SLEEP_TIME          |The time (in milliseconds) to wait between insert queries                                                                          |1000                                               |
+
+> [!NOTE]
+> The `MAX_REPORTS` environment variable only affects the amount of report files kept, not the number of reports kept in the `REPORT_GRAPH`.   If you want to periodically remove old or outdated reports from the triplestore consider using the [db-cleanup-service](https://github.com/lblod/db-cleanup-service).
 
 ## Methodology
 A resource is handled in two phases: first, the rules are selected that target the resource (using a combination of a generated SELECT query and validation), and second, the resource gets validated with the validation shapes that are linked with the selected rules. Both phases retrieve the data of the resource with the same generated CONSTRUCT queries and validate it with the same validator.
@@ -193,26 +235,6 @@ The queries run through sudo, bypassing the authorization of mu-authorization, a
 SPARQL-based constraints (`sh:sparql`) and SPARQL-based targets without a `sh:select` are not supported.
 
 `sh:deactivated` is not supported: to stop using a rule, remove it or comment it out. A deactivated rule conforms, so it would apply to every resource its targets select.
-
-#### SPARQL rules
-A validation shape can add triples to the data of a resource with [SPARQL rules](https://www.w3.org/TR/shacl-af/#SPARQLRule), for example to repair a link with a fragment that the shape would otherwise reject.  `generateRuleQueries` replaces `$this` and `?this` in the `sh:construct` query of each `sh:rule` of the shape with the IRI of the resource, and declares the prefixes of its `sh:prefixes` before the query.  These queries run on the store, through sudo like the other queries, and the triples they construct are added to the data before the resource is validated against that shape.  Only the SPARQL rules of the validation shape being validated run.  A rule can have SPARQL rules as well: the triples they construct are added to the data a resource is checked against the rule on, so they count towards whether the rule applies.  The targets of the rule select resources on the store's data, without the constructed triples.
-
-```ttl
-ext:documentShape a sh:NodeShape ;
-  sh:property ext:hasSource ;
-  sh:rule [
-    a sh:SPARQLRule ;
-    sh:construct """
-      PREFIX ext: <http://mu.semte.ch/vocabularies/ext/>
-      CONSTRUCT { $this ext:source ?source . }
-      WHERE {
-        $this ext:link ?link .
-        BIND(IRI(REPLACE(STR(?link), "#.*$", "")) AS ?source)
-      }"""
-  ] .
-```
-
-Each rule runs on the store's data, so a rule doesn't see the triples other rules construct and `sh:order` has no effect.  The data query follows the property paths over the store's data as well: the data of a node that is only linked through a constructed triple is not retrieved.  The query is changed as text, so don't use `$this` in a `SELECT` list, as the variable of `BIND … AS`, or in a string or a comment, and make sure the prefixes of `sh:prefixes` and the query's own `PREFIX` declarations don't clash.  Rules with a `sh:condition` are not supported, validating against such a shape gives an error, and triple rules (`sh:TripleRule`) are ignored.
 
 ### Rule selection
 A rule applies to a resource when its targets select the resource and the resource conforms to the rule.  `generateFocusNodeQuery` (see [lib/sparql-generation.ts](lib/sparql-generation.ts)) generates a SELECT query from the [target declarations](https://www.w3.org/TR/shacl/#targets) of a rule.  Each target becomes a graph pattern binding `?focusNode`, and the patterns of the targets are the branches of a `UNION`. A rule without targets selects every resource with a type.
